@@ -22,7 +22,7 @@ alter table adhesion.tarif add constraint tarif_pas_de_chevauchement exclude usi
 );
 
 drop function if exists adhesion.tarif_applicable(text, text, date, uuid);
-create function adhesion.tarif_applicable(p_categorie text, p_periodicite text,
+create or replace function adhesion.tarif_applicable(p_categorie text, p_periodicite text,
                                           p_jour date default current_date,
                                           p_association uuid default null,
                                           p_type text default null)
