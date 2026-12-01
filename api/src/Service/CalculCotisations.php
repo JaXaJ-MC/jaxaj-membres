@@ -75,6 +75,7 @@ final class CalculCotisations
         //    à l'autre est dû au titre de la première.
         $limite = new \DateTimeImmutable('last day of this month');
         $resultat = ['creees' => 0, 'total' => 0.0, 'reglees' => 0, 'exemptees' => 0, 'conservees' => 0, 'sans_tarif' => []];
+        $type = $b->fetchOne('select type from annuaire.personne where id = :m', ['m' => $personne]);
         $adhesions = $b->fetchAllAssociative(
             "select a.id, a.association_id, a.categorie, a.exemption, k.volet, lower(a.periode) as debut, upper(a.periode) - 1 as fin
              from adhesion.adhesion a join adhesion.categorie k on k.code = a.categorie
@@ -89,18 +90,23 @@ final class CalculCotisations
             $fin = $a['fin'] ? min(new \DateTimeImmutable($a['fin']), $limite) : $limite;
             $jour = new \DateTimeImmutable($a['debut']);
             while ($jour <= $fin) {
+                // Le tarif le plus précis : celui du type de fiche, puis celui de l'association.
                 $tarif = $b->fetchAssociative(
-                    "select id, montant, periodicite from adhesion.tarif
+                    "select id, montant, periodicite, decision, upper(validite) - 1 as fin_validite from adhesion.tarif
                      where categorie = :c and periodicite in ('mensuelle', 'annuelle') and validite @> cast(:j as date)
-                       and (association_id = :a or association_id is null)
-                     order by association_id nulls last, periodicite = 'annuelle' desc limit 1",
-                    ['c' => $a['categorie'], 'j' => $jour->format('Y-m-d'), 'a' => $a['association_id']]);
+                       and (association_id = :a or association_id is null) and (type_fiche = :t or type_fiche is null)
+                     order by type_fiche nulls last, association_id nulls last, periodicite = 'annuelle' desc limit 1",
+                    ['c' => $a['categorie'], 'j' => $jour->format('Y-m-d'), 'a' => $a['association_id'], 't' => $type]);
                 $annuelle = 'annuelle' === ($tarif['periodicite'] ?? null);
                 $debut = $jour->modify($annuelle ? 'first day of january' : 'first day of this month');
                 $finPeriode = $annuelle ? $jour->modify('last day of december') : $jour->modify('last day of this month');
                 $jour = $finPeriode->modify('+1 day');
                 if (!$tarif) {
                     $resultat['sans_tarif'][] = [$a['association_id'], $a['categorie'], $debut->format('Y-m')];
+                    continue;
+                }
+                if ((float) $tarif['montant'] <= 0) {  // tarif gratuit : une seule ligne tant qu'il dure
+                    $jour = $this->gratuite($a, $tarif, $debut, $fin, $resultat);
                     continue;
                 }
                 // Période déjà couverte : par cette adhésion, ou par une cotisation payante d'une autre
@@ -164,6 +170,34 @@ final class CalculCotisations
             ['id' => (string) Uuid::v7(), 'a' => $a['id'], 'd' => $debut, 'f' => $fin, 'motif' => $a['exemption']]);
         ++$resultat['creees'];
         ++$resultat['exemptees'];
+    }
+
+    /**
+     * Tarif à 0 € : une seule cotisation gratuite, de $debut à la fin de l'adhésion ou du tarif (en
+     * cours : jusqu'à la fin de l'année), plutôt qu'une ligne par période. Rend le jour suivant.
+     */
+    private function gratuite(array $a, array $tarif, \DateTimeImmutable $debut, \DateTimeImmutable $fin, array &$resultat): \DateTimeImmutable
+    {
+        $fin = $a['fin'] ? $fin : new \DateTimeImmutable('last day of december this year');
+        if ($tarif['fin_validite']) {
+            $fin = min($fin, new \DateTimeImmutable($tarif['fin_validite']));
+        }
+        $debut = max($debut, new \DateTimeImmutable($a['debut']));
+        if ($fin >= $debut) {
+            $plage = ['adh' => $a['id'], 'd' => $debut->format('Y-m-d'), 'f' => $fin->format('Y-m-d')];
+            if ($this->base->fetchOne("select 1 from adhesion.cotisation where adhesion_id = :adh and periode && daterange(cast(:d as date), cast(:f as date), '[]')", $plage)) {
+                ++$resultat['conservees'];
+            } else {
+                $this->base->executeStatement(
+                    "insert into adhesion.cotisation (id, adhesion_id, periode, montant, tarif_id, gratuite, motif_gratuite, calculee)
+                     values (:id, :adh, daterange(cast(:d as date), cast(:f as date), '[]'), 0, :t, true, :motif, true)",
+                    $plage + ['id' => (string) Uuid::v7(), 't' => $tarif['id'], 'motif' => $tarif['decision'] ?: 'Tarif gratuit']);
+                ++$resultat['creees'];
+                ++$resultat['exemptees'];
+            }
+        }
+
+        return max($fin, $debut)->modify('+1 day');
     }
 
     /** Mois sans tarif regroupés en plages : même association, même catégorie, mois consécutifs. */

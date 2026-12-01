@@ -55,6 +55,11 @@ insert into adhesion.tarif (categorie, periodicite, montant, validite, decision)
   ('adherent',         'annuelle', 20,  '[2009-01-01,)', 'Cotisation annuelle des adhérents'),
   ('artiste_adherent', 'annuelle', 200, '[2009-01-01,)', 'Accès à la salle de répétition, montant à confirmer');
 
+-- Historiquement, les clubs et associations (fiches de type « structure ») ne paient pas d'adhésion :
+-- tarif à 0 €, à borner ou remplacer dans l'écran Tarifs le jour où ça change.
+insert into adhesion.tarif (categorie, type_fiche, periodicite, montant, validite, decision) values
+  ('adherent', 'structure', 'annuelle', 0, '[2009-01-01,)', 'Clubs et associations : pas de cotisation (historique)');
+
 -- Public des concerts, période de l'ancienne base (2009-2020) : 5 € pour le mois, 20 € pour
 -- l'année. Sert à rattacher les cotisations reprises.
 insert into adhesion.tarif (categorie, periodicite, montant, validite, decision) values

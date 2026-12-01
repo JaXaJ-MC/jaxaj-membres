@@ -749,4 +749,51 @@ class ApiMembresTest extends WebTestCase
         $this->lire('/api/personnes/'.$d, $admin);
         self::assertResponseIsSuccessful();
     }
+
+    /** Tarifs par type de fiche : clubs et associations gratuits (tarif à 0 €), règle qui évolue dans le temps. */
+    public function testTarifsParTypeDeFiche(): void
+    {
+        $admin = $this->jeton(['membres:admin']);
+        $prod = $this->association('JaXaJ Productions');
+        $personne = fn (string $nom, string $type) => $this->envoyer('POST', '/api/personnes', ['nom' => $nom, 'type' => $type], $admin)['id'];
+        $adherer = fn (string $p, string $categorie) => $this->envoyer('POST', '/api/adhesions', ['membre' => '/api/personnes/'.$p,
+            'association' => '/api/organisations/'.$prod, 'categorie' => '/api/categories/'.$categorie, 'debut' => '2022-04-01'], $admin);
+        $annees = (int) date('Y') - 2022 + 1;
+        $calcul = fn (string $p) => $this->envoyer('POST', '/api/personnes/'.$p.'/cotisations/calcul', [], $admin);
+
+        // Livré avec la base : un club ou une association adhérent ne paie pas ; une personne, 20 € par an.
+        $club = $personne('MC des Gaves', 'structure');
+        $moi = $personne('Quidam', 'personne');
+        $adherer($club, 'adherent');
+        $adherer($moi, 'adherent');
+        $ligne = fn (string $p) => array_values(array_filter($this->lire('/api/liste', $admin)['personnes'], fn ($l) => $l['id'] === $p))[0];
+        self::assertSame(['gratuit', 'sans_tarif'], [$ligne($club)['mois']['statut'], $ligne($moi)['mois']['statut']]);  // la personne : tarif annuel seulement
+        $r = $calcul($club);
+        self::assertSame([1, '0.00', []], [$r['creees'], $r['total'], $r['sans_tarif']]);  // une seule ligne gratuite
+        $etat = $this->lire('/api/personnes/'.$club.'/cotisations', $admin);
+        self::assertCount(1, $etat);
+        self::assertSame([true, '2022-04-01', date('Y').'-12-31'], [$etat[0]['gratuite'], $etat[0]['debut'], $etat[0]['fin']]);
+        self::assertSame(number_format(20 * $annees, 2, '.', ''), $calcul($moi)['total']);
+
+        // La règle évolue : gratuit jusqu'en 2024, 50 € par an ensuite (écran Tarifs).
+        $gratuit = array_values(array_filter($this->lire('/api/tarifs', $admin), fn ($t) => 'structure' === $t['typeFiche'] && str_ends_with($t['categorie'], '/adherent')))[0];
+        $this->envoyer('PATCH', '/api/tarifs/'.$gratuit['id'], ['fin' => '2024-12-31'], $admin);
+        self::assertResponseIsSuccessful();
+        $this->envoyer('POST', '/api/tarifs', ['categorie' => '/api/categories/adherent', 'typeFiche' => 'structure', 'periodicite' => 'annuelle',
+            'montant' => '50', 'debut' => '2025-01-01', 'decision' => 'AG de janvier 2025'], $admin);
+        self::assertResponseStatusCodeSame(201);
+        $this->envoyer('POST', '/api/tarifs', ['categorie' => '/api/categories/adherent', 'typeFiche' => 'structure', 'periodicite' => 'annuelle',
+            'montant' => '10', 'debut' => '2025-06-01'], $admin);
+        self::assertResponseStatusCodeSame(409);  // chevauche : même type, même période
+        $r = $calcul($club);
+        self::assertSame(number_format(50 * ((int) date('Y') - 2025 + 1), 2, '.', ''), $r['total']);
+        $etat = $this->lire('/api/personnes/'.$club.'/cotisations', $admin);
+        self::assertSame([true, '2022-04-01', '2024-12-31'], [end($etat)['gratuite'], end($etat)['debut'], end($etat)['fin']]);
+        self::assertSame(1 + (int) date('Y') - 2025 + 1, count($etat));
+
+        // Un tarif sans type reste celui de tous : un artiste adhérent paie 200 €, un groupe aussi.
+        $groupe = $personne('Les Rugissants', 'artiste');
+        $adherer($groupe, 'artiste_adherent');
+        self::assertSame(number_format(200 * $annees, 2, '.', ''), $calcul($groupe)['total']);
+    }
 }

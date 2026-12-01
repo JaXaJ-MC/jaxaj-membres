@@ -154,14 +154,16 @@ create table adhesion.tarif (
   id             uuid primary key default gen_random_uuid(),
   categorie      text not null references adhesion.categorie (code),
   association_id uuid references annuaire.organisation (id),
+  type_fiche     text check (type_fiche in ('personne', 'artiste', 'structure')),  -- vide : tous les types
   periodicite    text not null check (periodicite in ('mensuelle', 'annuelle', 'ponctuelle')),
   montant        numeric(8, 2) not null check (montant >= 0),
   validite       daterange not null,
   decision       text,  -- « AG du 17 janvier 2026 »
   cree_le        timestamptz not null default now(),
-  exclude using gist (
+  constraint tarif_pas_de_chevauchement exclude using gist (
     categorie with =,
     (coalesce(association_id, '00000000-0000-0000-0000-000000000000'::uuid)) with =,
+    (coalesce(type_fiche, '')) with =,
     periodicite with =,
     validite with &&
   )
@@ -313,13 +315,15 @@ $$;
 -- Tarif applicable à une date.
 create function adhesion.tarif_applicable(p_categorie text, p_periodicite text,
                                           p_jour date default current_date,
-                                          p_association uuid default null)
+                                          p_association uuid default null,
+                                          p_type text default null)
 returns adhesion.tarif language sql stable as $$
   select * from adhesion.tarif
   where categorie = p_categorie
     and periodicite = p_periodicite
     and validite @> p_jour
     and (association_id = p_association or association_id is null)
-  order by association_id nulls last  -- un tarif propre à l'association l'emporte
+    and (type_fiche = p_type or type_fiche is null)
+  order by type_fiche nulls last, association_id nulls last  -- le plus précis l'emporte
   limit 1
 $$;

@@ -33,14 +33,19 @@ final class TarifAutomatique
         };
         $adhesion = $cotisation->getAdhesion();
         $tarif = $args->getObjectManager()->getConnection()->fetchAssociative(
-            'select id, montant from adhesion.tarif_applicable(:categorie, :periodicite, :jour, :association) where id is not null',
+            'select id, montant from adhesion.tarif_applicable(:categorie, :periodicite, :jour, :association, :type) where id is not null',
             ['categorie' => $adhesion->getCategorie()->getCode(), 'periodicite' => $periodicite,
-             'jour' => $p->debut->format('Y-m-d'), 'association' => (string) $adhesion->getAssociation()->getId()],
+             'jour' => $p->debut->format('Y-m-d'), 'association' => (string) $adhesion->getAssociation()->getId(),
+             'type' => $adhesion->getMembre()?->getType()],
         );
         if (!$tarif) {
             throw new \DomainException(sprintf('Aucun tarif %s en vigueur le %s pour la catégorie « %s » : indiquer le montant.',
                 $periodicite, $p->debut->format('d/m/Y'), $adhesion->getCategorie()->getCode()));
         }
         $cotisation->appliquerTarif(Uuid::fromString($tarif['id']), $tarif['montant']);
+        if ((float) $tarif['montant'] <= 0) {  // tarif à 0 € : cotisation gratuite
+            $cotisation->setGratuite(true);
+            $cotisation->setMotifGratuite('Tarif gratuit');
+        }
     }
 }

@@ -47,7 +47,7 @@ final class EtatDuMois
             )
             select p.id, p.nom, p.prenom, p.surnom, p.type, p.statut, p.disparu_le,
                    adh.id as adhesion, adh.association_id as association, adh.categorie,
-                   ce.montant, ce.regle, ce.gratuite, ce.a_jour, t.montant as tarif,
+                   ce.montant, ce.regle, ce.gratuite, ce.a_jour, t.montant as tarif, tg.gratuit as tarif_gratuit,
                    derniere.fin as derniere_cotisation, ro.roles, ad.adhesions, fp.premier as premier_full_patch,
                    completude.manquants, completude.total
             from annuaire.personne p
@@ -55,8 +55,12 @@ final class EtatDuMois
             left join adhesion.cotisation_etat ce
               on ce.adhesion_id = adh.id and ce.periode @> (select d from m)
             left join lateral (
-              select montant from adhesion.tarif_applicable(adh.categorie, 'mensuelle', (select d from m), adh.association_id)
+              select montant from adhesion.tarif_applicable(adh.categorie, 'mensuelle', (select d from m), adh.association_id, p.type)
             ) t on adh.id is not null
+            left join lateral (
+              select true as gratuit from adhesion.tarif_applicable(adh.categorie, 'annuelle', (select d from m), adh.association_id, p.type) ta
+              where ta.montant = 0
+            ) tg on adh.id is not null
             left join derniere on derniere.membre_id = p.id
             left join lateral (
               select json_agg(json_build_object('role', r.role, 'organisation', r.organisation_id) order by r.role) as roles
@@ -109,6 +113,8 @@ final class EtatDuMois
             null !== $l['montant'] && $l['gratuite'] => self::GRATUIT,
             null !== $l['montant'] && $l['a_jour'] => self::PAYE,
             null !== $l['montant'] && (float) $l['regle'] > 0 => self::PARTIEL,
+            // Tarif à 0 € (clubs et associations, par exemple) : rien à payer, même sans cotisation créée.
+            null === $l['montant'] && ($l['tarif_gratuit'] || (null !== $l['tarif'] && (float) $l['tarif'] <= 0)) => self::GRATUIT,
             null !== $l['montant'] || null !== $l['tarif'] => self::A_PAYER,
             default => self::SANS_TARIF,
         };

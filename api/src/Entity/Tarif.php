@@ -54,6 +54,12 @@ class Tarif
     #[Groups(['tarif:lire', 'tarif:ecrire'])]
     private ?Organisation $association = null;
 
+    /** Vide : tous les types de fiche. Le tarif d'un type l'emporte sur celui de tous. */
+    #[ORM\Column(name: 'type_fiche', nullable: true)]
+    #[Assert\Choice(choices: ['personne', 'artiste', 'structure'], message: 'Type de fiche : personne, artiste ou structure (ou vide pour tous).')]
+    #[Groups(['tarif:lire', 'tarif:ecrire'])]
+    private ?string $typeFiche = null;
+
     #[ORM\Column]
     #[Assert\Choice(choices: self::PERIODICITES, message: 'Périodicité : mensuelle, annuelle ou ponctuelle.')]
     #[Groups(['tarif:lire', 'tarif:ecrire'])]
@@ -83,6 +89,8 @@ class Tarif
     public function setCategorie(Categorie $c): void { $this->categorie = $c; }
     public function getAssociation(): ?Organisation { return $this->association; }
     public function setAssociation(?Organisation $o): void { $this->association = $o; }
+    public function getTypeFiche(): ?string { return $this->typeFiche; }
+    public function setTypeFiche(?string $t): void { $this->typeFiche = '' === $t ? null : $t; }
     public function getPeriodicite(): string { return $this->periodicite; }
     public function setPeriodicite(string $p): void { $this->periodicite = $p; }
     public function getMontant(): ?string { return $this->montant; }
