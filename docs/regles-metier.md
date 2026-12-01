@@ -1,0 +1,99 @@
+# Règles métier
+
+Ce que fait l'application et pourquoi, au-delà de la forme des tables (voir `modele.md`). Chaque règle indique où elle vit dans le code, pour la retrouver et la faire évoluer. Les droits d'accès sont dans `droits.md`.
+
+## Deux volets, des catégories par volet
+
+Les associations JaXaJ appartiennent à un volet (`annuaire.organisation.volet`) : **club** (la mère et ses chapitres) ou **événementiel** (JaXaJ Productions), qui sépare les adhésions d'événements de celles du club. Chaque catégorie d'adhésion appartient aussi à un volet, et une adhésion doit prendre une catégorie du volet de son association (refus 422 sinon, `Adhesion::isCategorieDuVolet`).
+
+| Volet | Catégorie | Cotisation |
+|---|---|---|
+| club | full patch, observateur, suiveur, support | périodique : calculée d'après les tarifs |
+| club | association (membre de la mère) | aucune |
+| événementiel | artiste (venu se produire) | aucune |
+| événementiel | artiste adhérent (salle de répétition) | périodique |
+| événementiel | adhérent (aide l'association, accès aux événements) | périodique |
+| événementiel | public (adhésion ponctuelle) | ponctuelle : jamais calculée |
+
+Le public est toujours accueilli par JaXaJ Productions, même quand un chapitre organise : cela distingue le club de l'événementiel. Depuis le 1er janvier 2026, il n'y a plus de cotisation individuelle à la mère, seules les associations de chapitre y adhèrent.
+
+## Tarifs
+
+Un tarif (`adhesion.tarif`) donne un montant pour une **catégorie**, une **périodicité** (mensuelle, annuelle, ponctuelle) et une **période de validité**, avec la décision qui l'a fixé. Deux champs facultatifs le précisent : une **association** et un **type de fiche** (personne, artiste, structure). Vides, ils valent pour tous.
+
+Quand plusieurs tarifs conviennent, le plus précis l'emporte : d'abord celui du type de fiche, puis celui de l'association (`adhesion.tarif_applicable`). Deux tarifs de même catégorie, association, type et périodicité ne peuvent pas se chevaucher dans le temps (contrainte `tarif_pas_de_chevauchement`).
+
+Un tarif à **0 € veut dire gratuit**. C'est ainsi que les clubs et associations (fiches de type `structure`) n'ont pas de cotisation à l'adhésion : un tarif à 0 €, depuis 2009. La règle évolue dans l'écran Tarifs : on borne le tarif gratuit par une date de fin et on ajoute le tarif payant qui commence le lendemain.
+
+Les tarifs se saisissent dans l'interface (administration seulement). Un tarif qui a servi à une cotisation ne se supprime pas : on le corrige.
+
+## Calcul des cotisations d'une personne
+
+`POST /api/personnes/{id}/cotisations/calcul`, service `CalculCotisations`. Corps : `regleesJusquau` (date, facultative) et `simuler` (aperçu sans rien enregistrer).
+
+1. **Retrait du calcul précédent.** Les cotisations marquées `calculee` sont supprimées, sauf celles qu'un vrai paiement a réglées. Les paiements « Historique reconstitué » du calcul précédent sont supprimés aussi. On peut donc relancer le calcul après avoir corrigé un tarif ou une adhésion.
+2. **Adhésions concernées.** Seules celles dont la catégorie a une cotisation périodique, de la plus ancienne à la plus récente. Une gestion d'association ne calcule que les adhésions de ses associations.
+3. **Adhésion exemptée** (champ `exemption`, un motif) : une seule cotisation gratuite, portant le motif, sur toute la durée de l'adhésion ; en cours, jusqu'à la fin de l'année, prolongée au calcul suivant. Rien si l'adhésion a déjà des cotisations.
+4. **Autres adhésions.** On parcourt les périodes du début de l'adhésion à sa fin, au plus tard le mois en cours. Pour chaque période, on cherche le tarif le plus précis valable ce jour-là, annuel avant mensuel s'il y en a deux. Un tarif annuel donne une cotisation sur l'année civile entière, même si l'adhésion commence en cours d'année ; un tarif mensuel, une cotisation par mois.
+5. **Tarif à 0 €** : une seule cotisation gratuite, jusqu'à la fin de la validité du tarif ou de l'adhésion (en cours : fin de l'année), plutôt qu'une ligne par période.
+6. **Période déjà couverte** : conservée, rien n'est créé, si elle l'est par une cotisation de la même adhésion, ou par une cotisation **payante** d'une autre adhésion du même volet. On ne cotise qu'une fois au club : un mois de passage d'une adhésion à l'autre est dû au titre de la première. Une cotisation gratuite ne couvre rien pour les autres adhésions, ce qui permet à quelqu'un membre de plusieurs chapitres de ne payer que dans l'un, en étant exempté dans les autres.
+7. **Sans tarif** : rien n'est créé, la période est signalée dans la réponse (`sans_tarif`, regroupée par association, catégorie et mois consécutifs).
+8. **Considérer comme réglé** : si `regleesJusquau` est donné, chaque cotisation payante qui se termine au plus tard à cette date reçoit un paiement « Historique reconstitué » (moyen `autre`, encaissé par l'association). Ces paiements sont reconnaissables pour être écartés des statistiques.
+
+La réponse donne le nombre de cotisations créées (`creees`), le total dû, le nombre réglées (`reglees`), les gratuites (`exemptees`), les périodes conservées (`conservees`) et les périodes sans tarif.
+
+Une cotisation créée à la main (`POST /api/cotisations`) sans montant prend le tarif en vigueur (`TarifAutomatique`) : la périodicité se déduit de la durée (un mois, un an, sinon ponctuelle). Sans tarif : refus 422. Un tarif à 0 € donne une cotisation gratuite.
+
+## Adhésion principale et état du mois
+
+La liste (`GET /api/liste?mois=AAAA-MM`, service `EtatDuMois`) donne, pour chaque personne, une **adhésion principale** qui couvre une partie du mois. Elle sert à l'état affiché et à « Payé ce mois-ci ». Choix, dans cet ordre : une catégorie du club avant les autres, une adhésion qui paie avant une adhésion exemptée (on cotise à une seule association), puis la plus récente. La liste donne aussi toutes les adhésions du mois, pour les filtres.
+
+États possibles : `aucune_adhesion`, `sans_tarif`, `a_payer`, `partiel`, `paye`, `gratuit`. Est « gratuit » : une cotisation gratuite ce mois-là, ou un tarif à 0 € même sans cotisation créée.
+
+« Payé ce mois-ci » (`POST /api/personnes/{id}/paiement-mois`) crée si besoin la cotisation du mois au tarif en vigueur sur l'adhésion principale, puis enregistre le paiement du reste dû. Refusé si elle est déjà réglée.
+
+## Fiches : type, statut, complétude
+
+**Type de fiche** (`personne.type`) : `personne`, `artiste` (un artiste ou un groupe) ou `structure` (un club ou une association). « Membre du club » n'est pas un type : c'est une personne qui a, ou a eu, une adhésion d'une catégorie du club. Le type règle les champs du formulaire, la complétude et peut régler le tarif.
+
+**Statut** (`personne.statut`) : `actif` ou `disparu` (personne décédée, artiste ou structure qui n'existe plus), avec une date facultative. Une fiche disparue reste, avec son historique ; l'interface la met à part de la liste courante.
+
+**Complétude** (`Completude`, calculée côté serveur, donc sans exposer les coordonnées dans la liste). Ce qu'on attend d'une fiche :
+
+| Fiche | Attendu |
+|---|---|
+| personne membre du club | nom, prénom, date de naissance, téléphone, e-mail, adresse, une adhésion |
+| autre personne | nom, prénom, e-mail, une adhésion |
+| club ou association | nom, e-mail, adresse, une adhésion |
+| artiste ou groupe | nom, e-mail, téléphone, une adhésion |
+
+À quoi s'ajoute, pour tous, « cotisations » : une adhésion qui demande une cotisation (périodique, sans exemption) n'en a aucune, c'est-à-dire que le calcul n'a pas été fait. La liste et la fiche donnent les éléments manquants et le total attendu.
+
+## Doublons et fusion
+
+`GET /api/doublons` (administration, service `Doublons`) regroupe les fiches qui se ressemblent : même nom et même prénom, sans accents ni majuscules, sans dates de naissance contradictoires ; ou même e-mail ; ou même téléphone, quelle que soit la façon de l'écrire. Les ressemblances s'enchaînent en groupes. `POST /api/doublons/ecarter` déclare que des fiches ne sont pas des doublons (`annuaire.non_doublon`) : elles ne sont plus proposées ensemble, même après une fusion.
+
+**Fusionner** (`POST /api/personnes/{id}/fusion`, `{"absorber": uuid}`) garde la fiche `{id}` et y verse l'autre, qui est supprimée, dans une transaction :
+
+- les champs vides de la fiche gardée (prénom, surnom, naissance) sont complétés, les commentaires mis bout à bout ;
+- les rôles, les paiements, les coordonnées et adresses passent à la fiche gardée (les coordonnées identiques ne sont pas dupliquées, les autres deviennent secondaires) ;
+- une même adhésion saisie sur les deux fiches (même association, même catégorie, dates qui se recouvrent) est réunie, de la première à la dernière date ; ses cotisations la suivent, et une cotisation présente des deux côtés sur la même période n'est gardée qu'une fois, avec tous ses paiements ;
+- la correspondance de la reprise Free (`reprise.free_membre`, si elle existe) suit la fiche gardée.
+
+Refusée, sans rien modifier, si : deux adhésions à la même association se recouvrent avec des catégories différentes ; deux cotisations se chevauchent sans couvrir la même période ; la fiche absorbée a un compte de connexion (l'interface rattache d'abord le compte à la fiche gardée, voir `jaxaj-comptes`). Une fusion est définitive.
+
+`GET /api/homonymes?nom=&prenom=` sert à avertir avant de créer une fiche : il donne le nombre de fiches de même nom, même hors du périmètre de l'utilisateur, et seulement celles qu'il voit.
+
+## Rôles
+
+Un rôle (`annuaire.representation`) est tenu par une personne dans une organisation sur une période : président, vice-président, trésorier, vice-trésorier, secrétaire, sergent d'armes, chef de file, ou représentant. **Un seul titulaire à la fois** par rôle et par organisation, sauf pour « représentant ». Un chevauchement est refusé avec un message qui nomme le titulaire en place (`SansChevauchement`) ; PostgreSQL reste la garantie. Une adhésion de même : une personne n'a qu'une adhésion à la fois par association.
+
+Une fin de mandat se note par la date de fin ; la suppression d'un rôle est réservée à l'administration, pour une saisie erronée.
+
+## Historique corrigeable
+
+Les dates d'une adhésion ou d'un rôle (début, fin) et l'exemption d'une adhésion se corrigent après coup. La suppression d'une adhésion est réservée à l'administration et refusée si elle porte des cotisations. Les adhésions et rôles de la reprise Free ont des dates approximatives : c'est à corriger fiche par fiche.
+
+## Migrations
+
+`sql/01_schema.sql` et `sql/02_reference.sql` donnent toujours une base neuve complète. Les évolutions d'une base existante sont dans `sql/migrations/` (voir son README). Le contrôle automatique rejoue toutes les migrations sur une base neuve : chacune doit y passer sans erreur (`create or replace`, `if not exists`…). Une migration qui échoue à ce contrôle bloque le déploiement avant qu'il ne parte.

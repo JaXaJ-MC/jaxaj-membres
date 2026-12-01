@@ -3,6 +3,8 @@
 Annuaire, adhésions, cotisations et contrôle d'accès du club JaXaJ MC. Première application de l'outil de gestion du club ; les autres (agenda, événements…) s'appuieront sur ses données.
 
 - `docs/modele.md` : le modèle de données, les choix et les questions ouvertes.
+- `docs/regles-metier.md` : volets et catégories, tarifs, calcul des cotisations, adhésion principale, types de fiche, complétude, doublons, rôles.
+- `docs/droits.md` : qui voit qui et qui écrit quoi, les capacités à donner une par une.
 - `sql/01_schema.sql` : schémas `annuaire` et `adhesion` (PostgreSQL 13 ou plus).
 - `sql/02_reference.sql` : associations JaXaJ, catégories de membre, tarifs.
 - `sql/migrations/` : évolutions du schéma pour une base existante (voir son README) ; `01_schema.sql` reste toujours complet et à jour.

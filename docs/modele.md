@@ -44,22 +44,23 @@ erDiagram
 ### Schéma `annuaire`
 
 - `entite` : toute personne, physique ou morale. Les adhésions et les coordonnées pointent ici, ce qui permet à une association d'être membre d'une autre : les chapitres Béarn et Euskadi sont les deux membres de l'association mère.
-- `personne` et `organisation` : les détails propres à chaque nature. Insérer une personne ou une organisation crée sa ligne dans `entite` (déclencheur). La colonne `personne.recherche`, calculée par PostgreSQL, contient nom, prénom et surnom sans accents ni majuscules, pour la recherche. Une organisation a un genre (`association_jaxaj`, `club_moto`, `association`…) et éventuellement une association mère.
+- `personne` et `organisation` : les détails propres à chaque nature. Insérer une personne ou une organisation crée sa ligne dans `entite` (déclencheur). La colonne `personne.recherche`, calculée par PostgreSQL, contient nom, prénom et surnom sans accents ni majuscules, pour la recherche. Une personne a un **type** (`personne`, `artiste` pour un artiste ou un groupe, `structure` pour un club ou une association) et un **statut** (`actif`, ou `disparu` avec une date facultative : décédé, ou n'existe plus). Une organisation a un genre (`association_jaxaj`, `club_moto`, `association`…), éventuellement une association mère, et, pour les associations JaXaJ, un **volet** (`club` ou `evenementiel`).
 - `adresse` et `contact` : plusieurs par entité, une principale par type. Le code postal est un texte et le pays un code ISO à deux lettres.
-- `representation` : qui représente quelle organisation, à quel titre et quand. Le président de chaque chapitre (qui le représente auprès de la mère), le trésorier, ou une personne venue sous l'égide de son club ou de son association moto.
+- `representation` : qui représente quelle organisation, à quel titre et quand. Le bureau de chaque association (président, vice-président, trésorier, vice-trésorier, secrétaire, sergent d'armes, chef de file), ou une personne venue sous l'égide de son club ou de son association moto (représentant). Un seul titulaire à la fois par rôle et par organisation, sauf représentant.
+- `non_doublon` : paires de fiches qui se ressemblent sans être des doublons ; la page des doublons ne les propose plus.
 
 ### Schéma `adhesion`
 
-- `categorie` : full patch, observateur, suiveur, support (membres du club), adhérent événement (code `public`), association (membre de la mère).
-- `tarif` : montant par catégorie et périodicité (mensuelle, annuelle, ponctuelle), sur une période de validité, avec la décision qui l'a fixé. Sans association, le tarif vaut pour tous les chapitres ; un tarif propre à une association l'emporte. Les tarifs de 2026 sont repris pour 2027 en attendant l'AG de janvier.
-- `adhesion` : tel membre, à telle association, dans telle catégorie, sur telle période, éventuellement au titre d'un club ou d'une association. Passer de suiveur à full patch, c'est clore une adhésion et en ouvrir une autre.
-- `cotisation` : ce qui est dû pour une période (un mois, une année, un événement), au montant du tarif applicable, ou gratuite.
-- `paiement` et `reglement` : un paiement (espèces, chèque, virement, carte, en ligne) encaissé par une association, réparti sur une ou plusieurs cotisations.
+- `categorie` : celles du club (full patch, observateur, suiveur, support, association) et celles de l'événementiel (artiste, artiste adhérent, adhérent, public). Chacune a un volet et un mode de cotisation (périodique, ponctuelle, aucune). Détail dans `regles-metier.md`.
+- `tarif` : montant par catégorie et périodicité (mensuelle, annuelle, ponctuelle), sur une période de validité, avec la décision qui l'a fixé. Sans association, le tarif vaut pour toutes ; sans type de fiche, pour tous les types ; le plus précis l'emporte. Un tarif à 0 € veut dire gratuit. Les tarifs de 2026 sont repris pour 2027 en attendant l'AG de janvier.
+- `adhesion` : tel membre, à telle association, dans telle catégorie du volet de l'association, sur telle période, éventuellement au titre d'un club ou d'une association, et éventuellement **exemptée** de cotisation (un motif). Passer de suiveur à full patch, c'est clore une adhésion et en ouvrir une autre.
+- `cotisation` : ce qui est dû pour une période (un mois, une année, un événement), au montant du tarif applicable, ou gratuite. Une cotisation produite par « Calculer les cotisations » est marquée `calculee` : un nouveau calcul la remplace.
+- `paiement` et `reglement` : un paiement (espèces, chèque, virement, carte, en ligne, autre) encaissé par une association, réparti sur une ou plusieurs cotisations. Les paiements du calcul « considérer comme réglé » portent la référence « Historique reconstitué », pour être écartés des statistiques.
 
 ### Ce que les autres applications utilisent
 
 - `adhesion.droit_acces(membre, jour, associations)` : le membre a-t-il une cotisation réglée ou gratuite à cette date ? C'est la question posée à l'entrée d'un événement.
-- `adhesion.tarif_applicable(categorie, periodicite, jour, association)` : le tarif en vigueur.
+- `adhesion.tarif_applicable(categorie, periodicite, jour, association, type)` : le tarif en vigueur, le plus précis.
 - `adhesion.cotisation_etat` : chaque cotisation avec ce qui est réglé et le solde.
 
 ## Reprise de l'ancienne base (Free, 2009-2020)
@@ -78,20 +79,24 @@ erDiagram
 | `Gratuit` | cotisation gratuite |
 | `ID_membre` | conservé dans une table de correspondance, pour la traçabilité |
 
-Toutes les adhésions reprises sont rattachées à l'association mère, le seul chapitre de l'époque. Les cotisations reprises n'ont pas de paiement associé : l'ancienne base ne savait que « payé » ou « gratuit ». Elles seront marquées réglées par un paiement global de reprise. Les doublons possibles (même nom, prénom et date de naissance) sont signalés dans le rapport, pas fusionnés automatiquement.
+Les adhésions reprises avaient d'abord toutes été rattachées à l'association mère, le seul chapitre de l'époque. La base Free était en réalité celle du public des concerts (tables `prod_*`) : les adhésions « public » ont été rattachées ensuite à JaXaJ Productions (migration `2026-11-21-volet-evenementiel`). L'ancienne base ne notait aucun montant, seulement « payé » ou « gratuit » : la reprise a mis 5 € le mois et 20 € l'année à tout le monde, ce qui est faux pour les adhésions du club. La migration `2026-11-20-cotisations-calculees` a retiré ces cotisations et leurs paiements de reprise pour les catégories du club, à recalculer au vrai tarif ; celles du public restent, avec leurs paiements de reprise. Les doublons possibles (même nom, prénom et date de naissance) sont signalés dans le rapport, puis traités dans la page des doublons de l'interface.
 
-Le script `reprise/reprise_free.py` produit le SQL de reprise et un rapport, à écrire hors du dépôt car ils contiennent les données personnelles. Résultat sur l'export du 18/11/2026 : 955 personnes, 904 adresses, 855 téléphones, 955 adhésions, 1 339 cotisations sur 1 345 (une sans année, quatre recouvertes par une cotisation annuelle, une en double), aucune incohérence au chargement.
+Le script `reprise/reprise_free.py` produit le SQL de reprise et un rapport, à écrire hors du dépôt car ils contiennent les données personnelles. Les adhésions et rôles repris ont des dates approximatives, à corriger fiche par fiche. Résultat sur l'export du 18/11/2026 : 955 personnes, 904 adresses, 855 téléphones, 955 adhésions, 1 339 cotisations sur 1 345 (une sans année, quatre recouvertes par une cotisation annuelle, une en double), aucune incohérence au chargement.
 
 ## Décisions (18/11/2026)
 
 - Association mère : JaXaJ MC.
 - Deux catégories distinctes : `support`, membre du club validé par lui, et `public` (libellé « Adhérent événement »), personne qui a seulement adhéré pour entrer à un événement. L'ancienne base appelait ce public « Support » : il est repris en `public`.
-- Quatrième association, JaXaJ Productions : elle porte le volet événementiel, séparé du club, et reçoit les adhésions « Adhérent événement ». Les adhésions reprises de 2009-2020 restent rattachées à l'association mère, qui organisait les concerts à l'époque.
-- Pas de formule annuelle pour les membres du club pour l'instant : cotisations mensuelles.
+- Quatrième association, JaXaJ Productions : elle porte le volet événementiel, séparé du club (artistes, adhérents, public), même quand un chapitre organise.
+- Pas de formule annuelle pour les membres du club pour l'instant : cotisations mensuelles. À Productions, l'adhérent cotise à l'année (20 €) et l'artiste adhérent aussi (200 €, à confirmer).
+- Depuis le 1er janvier 2026, plus de cotisation individuelle à la mère : seules les associations de chapitre y adhèrent. Les tarifs du club valent pour le Béarn et Euskadi.
+- Clubs et associations adhérents ne paient pas d'adhésion : tarif à 0 € pour le type de fiche « structure », modifiable dans l'écran Tarifs.
+- Un membre de plusieurs chapitres ne cotise qu'à l'un : une exemption (motif) sur les autres adhésions.
 - Les reversements des chapitres à la mère et les statistiques relèveront d'une appli de suivi plus tard. Le modèle garde ce qu'il faut pour les calculer : chaque cotisation, son tarif, chaque paiement et l'association qui l'a encaissé.
 
 ## Questions ouvertes
 
 - JaXaJ Productions a-t-elle un lien statutaire avec la mère (membre, filiale) ? Pour l'instant, aucun n'est modélisé.
 - Montants 2026 à confirmer.
-- Qui se connecte, et à quoi : le bureau de chaque chapitre, les personnes à l'entrée, les membres pour leur fiche. C'est la brique suivante (comptes et droits), qui servira à toutes les applis.
+- Les membres se connectent-ils un jour pour consulter leur propre fiche ? Aujourd'hui, seuls l'administration, le bureau et les bénévoles ont un compte (voir `droits.md`).
+- Un droit d'entrée aux événements, distinct de la cotisation, relèverait d'une application d'événements qui n'existe pas encore.
