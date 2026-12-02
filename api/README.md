@@ -32,6 +32,7 @@ Une capacité limitée à des associations ne montre que les personnes qui ont o
 | `/api/personnes/{id}/fusion` | création | `{"absorber": uuid}` : fusionne l'autre fiche dans celle-ci (administration) |
 | `/api/structures` | lecture | l'arbre « dépend de » : organisations et fiches de structures avec leur parent, leur sous-type et leur statut |
 | `/api/personnes/{id}/famille` | lecture | les liens famille d'une personne, dans les deux sens (avec le détail de la fiche) ; `POST /api/liens-famille` `{"personne", "membre", "nature"}` et `DELETE /api/liens-famille/{id}` |
+| `/api/groupes` | lecture, écriture | les groupes (alliances) avec leurs membres et leurs dates ; `POST /api/groupes`, `PATCH` et `DELETE /api/groupes/{id}`, `POST /api/groupes/{id}/membres` `{"entites": [...], "debut", "fin"}`, `PATCH` et `DELETE /api/appartenances/{id}` ; écriture réservée à l'administration |
 | `/api/doublons` | lecture | groupes de fiches qui se ressemblent (administration) ; `POST /api/doublons/ecarter` `{"ids": [...]}` : ce ne sont pas des doublons |
 | `/api/homonymes` | lecture | `?nom=&prenom=` : nombre de fiches de même nom, et celles que l'utilisateur voit, avant de créer une fiche |
 | `/api/personnes/{id}/acces` | lecture | `?jour=AAAA-MM-JJ&association=<uuid>` : a-t-elle une cotisation réglée ou gratuite ce jour-là ? |

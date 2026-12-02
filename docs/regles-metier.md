@@ -77,6 +77,16 @@ Une fiche de type `structure` a un **sous-type** (`club_moto`, `association`, `a
 
 `GET /api/structures` donne tous les nœuds (organisations et fiches) avec leur parent, pour choisir de qui dépend une fiche et reconstituer l'arbre ; les noms de clubs étant publics, il n'est pas limité au périmètre de l'utilisateur. Dans l'interface, la pastille « Descend de X » garde tout ce qui descend de X, à toute profondeur ; elle servira à définir les calendriers (« toutes les associations du Béarn »).
 
+## Groupes (alliances)
+
+Un **groupe** (`annuaire.groupe`) réunit des clubs, des associations et des chapitres JaXaJ : une alliance, un réseau. Il sert de **filtre**, par exemple pour le calendrier de tous les événements des clubs Jokers. Ce n'est **pas une organisation** et il n'est pas dans l'arbre « dépend de » : les membres d'une alliance ne dépendent pas d'elle, et elle n'organise rien en son nom. Un groupe n'a ni adresse ni fiche.
+
+Une **appartenance** (`annuaire.appartenance`) relie une entité (une fiche structure ou une organisation de l'annuaire) à un groupe, avec des **dates facultatives** : un début ou une fin vides veulent dire « inconnu » ; la fin est incluse. Une entité peut appartenir à plusieurs groupes, et à un même groupe sur plusieurs périodes (un club qui sort puis revient), mais pas sur des périodes qui se recouvrent. Seuls un club, une association ou un chapitre peuvent appartenir à un groupe, pas une personne.
+
+L'alliance **Clubs Jokers** est livrée avec JaXaJ MC et ses deux chapitres. Chaque chapitre ou pays de l'alliance organise à tour de rôle, chaque année, un événement de l'alliance : cet événement aura pour organisateur le chapitre ou le pays qui l'accueille, pas l'alliance. Pour le calendrier, « tous les événements des clubs Jokers » veut dire les événements dont l'un des organisateurs appartient au groupe à la date de l'événement.
+
+`GET /api/groupes` donne les groupes avec leurs membres et leurs dates ; l'écriture est réservée à l'administration. La liste des personnes donne, pour chaque fiche, les groupes dont elle est membre **aujourd'hui** (`groupes`), ce qui alimente la pastille « Groupe ». La page « Groupes » de l'interface permet de créer un groupe, d'y ajouter plusieurs membres d'un coup, de corriger leurs dates et de les retirer. La fusion de doublons déplace les appartenances.
+
 ## Lien famille
 
 Un lien (`annuaire.lien_famille`) dit qu'une personne est **de la famille d'un membre** (nature libre : conjointe, fils…). Il donne à cette personne le niveau « famille » pour les événements ; sans ce lien, une personne est un support ponctuel classique, donc du public. Le lien relie deux fiches de personnes, n'a pas de dates : le niveau se déduit à la lecture de l'adhésion en cours du membre. `GET /api/personnes/{id}/famille` donne les deux sens (« de la famille de », « sa famille ») ; `POST /api/liens-famille` et `DELETE /api/liens-famille/{id}` l'écrivent. C'est une information personnelle : on la voit avec le détail de la fiche, et on n'en nomme l'autre personne que si on la voit elle-même.
