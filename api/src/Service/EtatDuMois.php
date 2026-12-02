@@ -48,7 +48,7 @@ final class EtatDuMois
             select p.id, p.nom, p.prenom, p.surnom, p.type, p.statut, p.disparu_le, p.sous_type, p.depend_de,
                    adh.id as adhesion, adh.association_id as association, adh.categorie,
                    ce.montant, ce.regle, ce.gratuite, ce.a_jour, t.montant as tarif, tg.gratuit as tarif_gratuit,
-                   derniere.fin as derniere_cotisation, ro.roles, ad.adhesions, fp.premier as premier_full_patch,
+                   derniere.fin as derniere_cotisation, ro.roles, ad.adhesions, fp.premier as premier_full_patch, gr.groupes,
                    completude.manquants, completude.total
             from annuaire.personne p
             left join adh on adh.membre_id = p.id
@@ -77,6 +77,10 @@ final class EtatDuMois
               from adhesion.adhesion a
               where a.membre_id = p.id and a.categorie = 'full_patch' 
             ) fp on true
+            left join lateral (
+              select json_agg(g.groupe_id) as groupes from annuaire.appartenance g
+              where g.entite_id = p.id and g.periode @> current_date
+            ) gr on true
             {completude}
             where (cast(:personne as uuid) is null or p.id = cast(:personne as uuid)) and {visible}
             order by p.recherche
@@ -94,6 +98,7 @@ final class EtatDuMois
             'type' => $l['type'],  // personne, artiste ou structure
             'statut' => $l['statut'],  // actif, ou disparu (décédé, n'existe plus)
             'disparu_le' => $l['disparu_le'],
+            'groupes' => $l['groupes'] ? json_decode($l['groupes'], true) : [],  // groupes dont la fiche est membre aujourd'hui
             'sous_type' => $l['sous_type'],  // structures : club_moto, association, autre
             'depend_de' => $l['depend_de'],  // structures : l'entité dont elle dépend
             'adhesion' => $l['adhesion'],

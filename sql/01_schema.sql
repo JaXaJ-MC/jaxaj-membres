@@ -128,6 +128,28 @@ create table annuaire.non_doublon (
   check (a < b)
 );
 
+-- Groupes (alliances, réseaux) : un regroupement de clubs, d'associations et de chapitres, qui sert
+-- de filtre (« tous les événements des clubs Jokers »). Ce n'est pas une organisation et il n'est pas
+-- dans l'arbre « dépend de » : ses membres ne dépendent pas de lui. L'appartenance a des dates
+-- facultatives (début ou fin vides = inconnu).
+create table annuaire.groupe (
+  id          uuid primary key default gen_random_uuid(),
+  nom         text not null unique,
+  commentaire text,
+  cree_le     timestamptz not null default now()
+);
+
+create table annuaire.appartenance (
+  id        uuid primary key default gen_random_uuid(),
+  groupe_id uuid not null references annuaire.groupe (id) on delete cascade,
+  entite_id uuid not null references annuaire.entite (id) on delete cascade,
+  periode   daterange not null default '(,)',
+  cree_le   timestamptz not null default now(),
+  check (not isempty(periode)),
+  exclude using gist (groupe_id with =, entite_id with =, periode with &&)
+);
+create index appartenance_entite on annuaire.appartenance (entite_id);
+
 create table annuaire.adresse (
   id          uuid primary key default gen_random_uuid(),
   entite_id   uuid not null references annuaire.entite (id) on delete cascade,

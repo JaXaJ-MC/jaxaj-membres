@@ -150,6 +150,9 @@ final class Doublons
                 'update annuaire.personne g set sous_type = coalesce(g.sous_type, a.sous_type),
                    depend_de = coalesce(g.depend_de, case when a.depend_de <> :g then a.depend_de end)
                  from annuaire.personne a where g.id = :g and a.id = :a', $params);
+            // Groupes : les appartenances suivent la fiche gardée.
+            $this->deplacer('update annuaire.appartenance set entite_id = :g where entite_id = :a', $params,
+                'Les deux fiches appartiennent au même groupe sur des dates qui se recouvrent : corrigez d\'abord leurs dates.');
             // Liens famille : ils passent à la fiche gardée, sans doublon ni lien d'une fiche avec elle-même.
             $b->executeStatement('delete from annuaire.lien_famille where (personne_id = :a and membre_id = :g) or (personne_id = :g and membre_id = :a)', $params);
             $b->executeStatement('delete from annuaire.lien_famille l where l.personne_id = :a and exists

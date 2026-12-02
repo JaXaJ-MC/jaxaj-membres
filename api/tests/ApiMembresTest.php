@@ -903,4 +903,67 @@ class ApiMembresTest extends WebTestCase
         self::assertResponseStatusCodeSame(204);
         self::assertSame([], $this->lire('/api/personnes/'.$membre.'/famille', $admin)['famille']);
     }
+
+    /** Groupes (alliances) : un filtre qui regroupe clubs, associations et chapitres, avec des dates. */
+    public function testGroupesEtAlliances(): void
+    {
+        $admin = $this->jeton(['membres:admin']);
+        $gestion = $this->jeton(['membres:gestion']);
+        $bearn = $this->association('JaXaJ MC Béarn');
+        $groupes = fn () => array_column($this->lire('/api/groupes', $admin), null, 'nom');
+
+        // Livré : l'alliance des clubs Jokers, avec JaXaJ MC et ses deux chapitres.
+        $jokers = $groupes()['Clubs Jokers'];
+        self::assertEqualsCanonicalizing(['JaXaJ MC', 'JaXaJ MC Béarn', 'JaXaJ MC Euskadi'], array_column($jokers['membres'], 'nom'));
+        self::assertSame([null, null, 'organisation'], [$jokers['membres'][0]['debut'], $jokers['membres'][0]['fin'], $jokers['membres'][0]['origine']]);
+
+        // Lecture pour la gestion, écriture pour l'administration seulement.
+        $this->lire('/api/groupes', $gestion);
+        self::assertResponseIsSuccessful();
+        $this->envoyer('POST', '/api/groupes', ['nom' => 'Autre'], $gestion);
+        self::assertResponseStatusCodeSame(403);
+
+        // Un MC du Béarn rejoint l'alliance en 2024 ; une personne physique, non.
+        $mc = $this->envoyer('POST', '/api/personnes', ['nom' => 'MC des Gaves', 'type' => 'structure', 'sousType' => 'club_moto', 'dependDe' => $bearn], $admin)['id'];
+        $quidam = $this->envoyer('POST', '/api/personnes', ['nom' => 'Quidam'], $admin)['id'];
+        $this->envoyer('POST', '/api/groupes/'.$jokers['id'].'/membres', ['entites' => [$quidam]], $admin);
+        self::assertResponseStatusCodeSame(422);
+        $this->envoyer('POST', '/api/groupes/'.$jokers['id'].'/membres', ['entites' => [$mc], 'debut' => '2024-01-01'], $admin);
+        self::assertResponseStatusCodeSame(201);
+        $liste = fn (string $id) => array_values(array_filter($this->lire('/api/liste', $admin)['personnes'], fn ($l) => $l['id'] === $id))[0];
+        self::assertSame([$jokers['id']], $liste($mc)['groupes']);
+
+        // Même club sur des dates qui se recouvrent : refusé, avec son nom.
+        $refus = $this->envoyer('POST', '/api/groupes/'.$jokers['id'].'/membres', ['entites' => [$mc], 'debut' => '2025-01-01'], $admin);
+        self::assertResponseStatusCodeSame(422);
+        self::assertStringContainsString('MC des Gaves', $refus['detail']);
+        $this->envoyer('POST', '/api/groupes/'.$jokers['id'].'/membres', ['entites' => [$mc], 'debut' => '2025-06-01', 'fin' => '2025-01-01'], $admin);
+        self::assertResponseStatusCodeSame(400);
+
+        // Il quitte l'alliance fin 2025 : il n'y est plus aujourd'hui, mais l'historique reste.
+        $appartenance = array_values(array_filter($groupes()['Clubs Jokers']['membres'], fn ($m) => $m['entite'] === $mc))[0];
+        $this->envoyer('PATCH', '/api/appartenances/'.$appartenance['id'], ['debut' => '2024-01-01', 'fin' => '2025-12-31'], $admin);
+        self::assertResponseIsSuccessful();
+        self::assertSame([], $liste($mc)['groupes']);
+        $apres = array_values(array_filter($groupes()['Clubs Jokers']['membres'], fn ($m) => $m['entite'] === $mc))[0];
+        self::assertSame(['2024-01-01', '2025-12-31'], [$apres['debut'], $apres['fin']]);
+
+        // Un autre groupe : création, nom unique, suppression.
+        $reseau = $this->envoyer('POST', '/api/groupes', ['nom' => 'Réseau du Sud', 'commentaire' => 'Essai'], $admin)['id'];
+        self::assertResponseStatusCodeSame(201);
+        $this->envoyer('POST', '/api/groupes', ['nom' => 'Réseau du Sud'], $admin);
+        self::assertResponseStatusCodeSame(409);
+        $this->envoyer('POST', '/api/groupes/'.$reseau.'/membres', ['entites' => [$mc, $bearn]], $admin);
+        self::assertResponseStatusCodeSame(201);
+        self::assertCount(2, $groupes()['Réseau du Sud']['membres']);
+
+        // Fusion de doublons : les appartenances suivent la fiche gardée.
+        $gardee = $this->envoyer('POST', '/api/personnes', ['nom' => 'MC des Gaves', 'type' => 'structure'], $admin)['id'];
+        $this->envoyer('POST', '/api/personnes/'.$gardee.'/fusion', ['absorber' => $mc], $admin);
+        self::assertResponseIsSuccessful();
+        self::assertContains($gardee, array_column($groupes()['Réseau du Sud']['membres'], 'entite'));
+        $this->client->request('DELETE', '/api/groupes/'.$reseau, server: $admin);
+        self::assertResponseStatusCodeSame(204);
+        self::assertArrayNotHasKey('Réseau du Sud', $groupes());
+    }
 }

@@ -65,3 +65,15 @@ insert into adhesion.tarif (categorie, type_fiche, periodicite, montant, validit
 insert into adhesion.tarif (categorie, periodicite, montant, validite, decision) values
   ('public', 'mensuelle', 5,  '[2009-01-01,2021-01-01)', 'Tarif historique des concerts'),
   ('public', 'annuelle',  20, '[2009-01-01,2021-01-01)', 'Tarif historique des concerts');
+
+-- ---------------------------------------------------------------- groupes
+
+-- L'alliance des clubs Jokers : JaXaJ MC et ses chapitres en font partie. Chaque chapitre ou pays
+-- organise à tour de rôle, chaque année, un événement de l'alliance ; l'alliance elle-même n'organise rien.
+insert into annuaire.groupe (nom, commentaire) values
+  ('Clubs Jokers', 'Alliance de MC. Chaque chapitre ou pays organise à tour de rôle, chaque année, un événement de l''alliance.');
+insert into annuaire.appartenance (groupe_id, entite_id)
+select g.id, o.id
+from annuaire.groupe g
+join annuaire.organisation o on o.nom in ('JaXaJ MC', 'JaXaJ MC Béarn', 'JaXaJ MC Euskadi')
+where g.nom = 'Clubs Jokers';
