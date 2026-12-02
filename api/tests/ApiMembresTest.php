@@ -624,7 +624,7 @@ class ApiMembresTest extends WebTestCase
         $groupe = $this->envoyer('POST', '/api/personnes', ['nom' => 'Les Rugissants', 'type' => 'artiste', 'email' => 'groupe@example.org'], $admin)['id'];
         self::assertSame(['manquants' => ['telephone', 'adhesion'], 'total' => 4], $completude($groupe));
         $club = $this->envoyer('POST', '/api/personnes', ['nom' => 'MC des Gaves', 'type' => 'structure'], $admin)['id'];
-        self::assertSame(['manquants' => ['email', 'adresse', 'adhesion'], 'total' => 4], $completude($club));
+        self::assertSame(['manquants' => ['email', 'adresse', 'soustype', 'adhesion'], 'total' => 5], $completude($club));
         $this->envoyer('POST', '/api/personnes', ['nom' => 'X', 'type' => 'robot'], $admin);
         self::assertResponseStatusCodeSame(422);
 
@@ -795,5 +795,112 @@ class ApiMembresTest extends WebTestCase
         $groupe = $personne('Les Rugissants', 'artiste');
         $adherer($groupe, 'artiste_adherent');
         self::assertSame(number_format(200 * $annees, 2, '.', ''), $calcul($groupe)['total']);
+    }
+
+    /** Clubs et associations : sous-type, « dépend de » en arbre sans boucle. */
+    public function testArbreDesStructures(): void
+    {
+        $admin = $this->jeton(['membres:admin']);
+        $bearn = $this->association('JaXaJ MC Béarn');
+        $structure = fn (string $nom, array $plus = []) => $this->envoyer('POST', '/api/personnes', ['nom' => $nom, 'type' => 'structure'] + $plus, $admin);
+
+        // Un MC dépend d'un chapitre JaXaJ ; une association d'un MC.
+        $mc = $structure('MC des Gaves', ['sousType' => 'club_moto', 'dependDe' => $bearn]);
+        self::assertResponseStatusCodeSame(201);
+        self::assertSame([$bearn, 'club_moto'], [$mc['dependDe'], $mc['sousType']]);
+        $asso = $structure('Les Amis de la Route', ['sousType' => 'association', 'dependDe' => $mc['id']]);
+        self::assertResponseStatusCodeSame(201);
+
+        // Refusés : elle-même, une boucle, une personne physique, un identifiant inconnu, un sous-type inconnu.
+        $this->envoyer('PATCH', '/api/personnes/'.$mc['id'], ['dependDe' => $mc['id']], $admin);
+        self::assertResponseStatusCodeSame(422);
+        $boucle = $this->envoyer('PATCH', '/api/personnes/'.$mc['id'], ['dependDe' => $asso['id']], $admin);
+        self::assertResponseStatusCodeSame(422);
+        self::assertStringContainsString('boucle', $boucle['detail']);
+        $physique = $this->envoyer('POST', '/api/personnes', ['nom' => 'Quidam'], $admin)['id'];
+        $this->envoyer('PATCH', '/api/personnes/'.$asso['id'], ['dependDe' => $physique], $admin);
+        self::assertResponseStatusCodeSame(422);
+        $this->envoyer('PATCH', '/api/personnes/'.$asso['id'], ['dependDe' => '0190f1d2-0000-7000-8000-00000000dead'], $admin);
+        self::assertResponseStatusCodeSame(422);
+        $this->envoyer('PATCH', '/api/personnes/'.$asso['id'], ['sousType' => 'robot'], $admin);
+        self::assertResponseStatusCodeSame(422);
+
+        // L'arbre est lisible : organisations et fiches, avec leur parent.
+        $arbre = array_column($this->lire('/api/structures', $admin), null, 'id');
+        self::assertSame([$mc['id'], 'fiche'], [$arbre[$asso['id']]['dependDe'], $arbre[$asso['id']]['origine']]);
+        self::assertSame('organisation', $arbre[$bearn]['origine']);
+        $liste = array_values(array_filter($this->lire('/api/liste', $admin)['personnes'], fn ($l) => $l['id'] === $asso['id']))[0];
+        self::assertSame(['association', $mc['id']], [$liste['sous_type'], $liste['depend_de']]);
+
+        // Complétude : le sous-type compte pour une structure.
+        $sans = $structure('MC Sans Type')['id'];
+        self::assertContains('soustype', $this->lire('/api/personnes/'.$sans.'/completude', $admin)['manquants']);
+        self::assertNotContains('soustype', $this->lire('/api/personnes/'.$mc['id'].'/completude', $admin)['manquants']);
+
+        // Une fiche qui n'est plus une structure perd son sous-type et son « dépend de ».
+        $fiche = $this->envoyer('PATCH', '/api/personnes/'.$asso['id'], ['type' => 'artiste'], $admin);
+        self::assertArrayNotHasKey('dependDe', $fiche);
+        self::assertArrayNotHasKey('sousType', $fiche);
+
+        // Fusion de doublons : les fiches qui dépendaient de l'absorbée dépendent de la gardée.
+        $gardee = $structure('MC des Gaves', ['sousType' => 'club_moto'])['id'];
+        $fille = $structure('Moto Loisirs', ['dependDe' => $mc['id']])['id'];
+        $this->envoyer('POST', '/api/personnes/'.$gardee.'/fusion', ['absorber' => $mc['id']], $admin);
+        self::assertResponseIsSuccessful();
+        $arbre = array_column($this->lire('/api/structures', $admin), null, 'id');
+        self::assertSame($gardee, $arbre[$fille]['dependDe']);
+        self::assertSame($bearn, $arbre[$gardee]['dependDe']);  // la gardée hérite du parent de l'absorbée
+    }
+
+    /** Lien famille : de la famille d'un membre ; visible avec le détail, nom masqué hors périmètre. */
+    public function testLienFamille(): void
+    {
+        $admin = $this->jeton(['membres:admin']);
+        $bearn = $this->association('JaXaJ MC Béarn');
+        $euskadi = $this->association('JaXaJ MC Euskadi');
+        $personne = fn (string $nom) => $this->envoyer('POST', '/api/personnes', ['nom' => $nom, 'prenom' => 'Test'], $admin)['id'];
+        $adherer = fn (string $p, string $asso) => $this->envoyer('POST', '/api/adhesions', ['membre' => '/api/personnes/'.$p,
+            'association' => '/api/organisations/'.$asso, 'categorie' => '/api/categories/full_patch', 'debut' => '2020-01-01'], $admin);
+        $membre = $personne('Membre');
+        $conjointe = $personne('Conjointe');
+        $adherer($membre, $bearn);
+
+        $lien = $this->envoyer('POST', '/api/liens-famille', ['personne' => $conjointe, 'membre' => $membre, 'nature' => 'conjointe'], $admin);
+        self::assertResponseStatusCodeSame(201);
+        $this->envoyer('POST', '/api/liens-famille', ['personne' => $conjointe, 'membre' => $membre], $admin);
+        self::assertResponseStatusCodeSame(409);
+        $this->envoyer('POST', '/api/liens-famille', ['personne' => $membre, 'membre' => $membre], $admin);
+        self::assertResponseStatusCodeSame(422);
+        $groupe = $this->envoyer('POST', '/api/personnes', ['nom' => 'Les Rugissants', 'type' => 'artiste'], $admin)['id'];
+        $this->envoyer('POST', '/api/liens-famille', ['personne' => $groupe, 'membre' => $membre], $admin);
+        self::assertResponseStatusCodeSame(422);  // deux fiches de personnes
+
+        // Des deux côtés.
+        $deLaConjointe = $this->lire('/api/personnes/'.$conjointe.'/famille', $admin);
+        self::assertSame([$membre, 'conjointe'], [$deLaConjointe['familleDe'][0]['personne'], $deLaConjointe['familleDe'][0]['nature']]);
+        self::assertSame([$conjointe], array_column($this->lire('/api/personnes/'.$membre.'/famille', $admin)['famille'], 'personne'));
+
+        // Une gestion du Béarn voit le membre, pas la conjointe (sans adhésion) : elle crée le lien depuis le membre,
+        // mais ne voit pas le nom d'une personne hors de son périmètre.
+        $gestion = $this->jeton(['membres:gestion:'.$bearn]);
+        $this->lire('/api/personnes/'.$conjointe.'/famille', $gestion);
+        self::assertResponseStatusCodeSame(403);
+        $vue = $this->lire('/api/personnes/'.$membre.'/famille', $gestion)['famille'][0];
+        self::assertSame([$conjointe, null], [$vue['personne'], $vue['nom']]);
+        $basque = $personne('Basque');
+        $adherer($basque, $euskadi);
+        $this->envoyer('POST', '/api/liens-famille', ['personne' => $basque, 'membre' => $membre], $gestion);
+        self::assertResponseStatusCodeSame(403);  // elle ne voit pas le Basque
+
+        // Fusion : les liens suivent la fiche gardée.
+        $doublon = $personne('Conjointe');
+        $this->envoyer('POST', '/api/liens-famille', ['personne' => $doublon, 'membre' => $membre], $admin);
+        $this->envoyer('POST', '/api/personnes/'.$conjointe.'/fusion', ['absorber' => $doublon], $admin);
+        self::assertResponseIsSuccessful();
+        self::assertCount(1, $this->lire('/api/personnes/'.$membre.'/famille', $admin)['famille']);
+
+        $this->client->request('DELETE', '/api/liens-famille/'.$lien['id'], server: $admin);
+        self::assertResponseStatusCodeSame(204);
+        self::assertSame([], $this->lire('/api/personnes/'.$membre.'/famille', $admin)['famille']);
     }
 }

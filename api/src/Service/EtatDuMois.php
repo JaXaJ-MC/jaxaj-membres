@@ -45,7 +45,7 @@ final class EtatDuMois
               select membre_id, max(upper(periode)) - 1 as fin
               from adhesion.cotisation_etat where a_jour group by membre_id
             )
-            select p.id, p.nom, p.prenom, p.surnom, p.type, p.statut, p.disparu_le,
+            select p.id, p.nom, p.prenom, p.surnom, p.type, p.statut, p.disparu_le, p.sous_type, p.depend_de,
                    adh.id as adhesion, adh.association_id as association, adh.categorie,
                    ce.montant, ce.regle, ce.gratuite, ce.a_jour, t.montant as tarif, tg.gratuit as tarif_gratuit,
                    derniere.fin as derniere_cotisation, ro.roles, ad.adhesions, fp.premier as premier_full_patch,
@@ -94,6 +94,8 @@ final class EtatDuMois
             'type' => $l['type'],  // personne, artiste ou structure
             'statut' => $l['statut'],  // actif, ou disparu (décédé, n'existe plus)
             'disparu_le' => $l['disparu_le'],
+            'sous_type' => $l['sous_type'],  // structures : club_moto, association, autre
+            'depend_de' => $l['depend_de'],  // structures : l'entité dont elle dépend
             'adhesion' => $l['adhesion'],
             'association' => $l['association'],
             'categorie' => $l['categorie'],

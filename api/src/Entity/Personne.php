@@ -9,6 +9,7 @@ use ApiPlatform\Metadata\Patch;
 use ApiPlatform\Metadata\Post;
 use ApiPlatform\Metadata\QueryParameter;
 use App\Filter\RechercheTexte;
+use App\Validator\DependDeValide;
 use Doctrine\Common\Collections\ArrayCollection;
 use Doctrine\Common\Collections\Collection;
 use Doctrine\ORM\Mapping as ORM;
@@ -22,6 +23,7 @@ use Symfony\Component\Validator\Constraints as Assert;
  */
 #[ORM\Entity]
 #[ORM\HasLifecycleCallbacks]
+#[DependDeValide]
 #[ORM\Table(name: 'personne', schema: 'annuaire')]
 #[ApiResource(
     operations: [
@@ -77,6 +79,20 @@ class Personne
     #[Assert\LessThanOrEqual('today')]
     #[Groups(['personne:lire', 'personne:ecrire'])]
     private ?\DateTimeImmutable $disparuLe = null;
+
+    /** Structures seulement : club_moto, association ou autre. Vidé pour les autres types. */
+    #[ORM\Column(name: 'sous_type', nullable: true)]
+    #[Assert\Choice(choices: ['club_moto', 'association', 'autre'], message: 'Sous-type : club_moto, association ou autre.')]
+    #[Groups(['personne:lire', 'personne:ecrire'])]
+    private ?string $sousType = null;
+
+    /**
+     * Structures seulement : l'entité (club, association, chapitre JaXaJ) dont elle dépend. Une
+     * association dépend d'un MC, un MC d'un MC au-dessus ; sans boucle. Vidé pour les autres types.
+     */
+    #[ORM\Column(name: 'depend_de', type: 'uuid', nullable: true)]
+    #[Groups(['personne:lire', 'personne:ecrire'])]
+    private ?Uuid $dependDe = null;
 
     #[ORM\Column(name: 'date_naissance', type: 'date_immutable', nullable: true)]
     #[Assert\LessThan('today')]
@@ -221,13 +237,22 @@ class Personne
     public function getDisparuLe(): ?\DateTimeImmutable { return 'disparu' === $this->statut ? $this->disparuLe : null; }
     public function setDisparuLe(?\DateTimeImmutable $d): void { $this->disparuLe = $d; }
 
-    /** Revenir à « actif » efface la date. */
+    public function getSousType(): ?string { return 'structure' === $this->type ? $this->sousType : null; }
+    public function setSousType(?string $s): void { $this->sousType = '' === $s ? null : $s; }
+    public function getDependDe(): ?Uuid { return 'structure' === $this->type ? $this->dependDe : null; }
+    public function setDependDe(?Uuid $d): void { $this->dependDe = $d; }
+
+    /** Revenir à « actif » efface la date ; sous-type et « dépend de » n'existent que pour une structure. */
     #[ORM\PrePersist]
     #[ORM\PreUpdate]
-    public function coherenceStatut(): void
+    public function coherence(): void
     {
         if ('disparu' !== $this->statut) {
             $this->disparuLe = null;
+        }
+        if ('structure' !== $this->type) {
+            $this->sousType = null;
+            $this->dependDe = null;
         }
     }
 }

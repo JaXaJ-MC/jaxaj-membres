@@ -141,6 +141,23 @@ final class Doublons
                 'update annuaire.adresse d set entite_id = :g,
                    principale = d.principale and not exists (select 1 from annuaire.adresse x where x.entite_id = :g and x.principale)
                  where d.entite_id = :a', $params);
+            // Structures : l'arbre suit la fiche gardée. Les fiches qui dépendaient de l'absorbée dépendent
+            // de la gardée ; la gardée, si elle dépendait de l'absorbée, hérite de son parent.
+            $b->executeStatement('update annuaire.personne set depend_de = null where id = :g and depend_de = :a', $params);
+            $this->deplacer('update annuaire.personne set depend_de = :g where depend_de = :a and id <> :g', $params,
+                'Fusionner ces fiches ferait une boucle dans « dépend de » : corrigez d\'abord de qui elles dépendent.');
+            $b->executeStatement(
+                'update annuaire.personne g set sous_type = coalesce(g.sous_type, a.sous_type),
+                   depend_de = coalesce(g.depend_de, case when a.depend_de <> :g then a.depend_de end)
+                 from annuaire.personne a where g.id = :g and a.id = :a', $params);
+            // Liens famille : ils passent à la fiche gardée, sans doublon ni lien d'une fiche avec elle-même.
+            $b->executeStatement('delete from annuaire.lien_famille where (personne_id = :a and membre_id = :g) or (personne_id = :g and membre_id = :a)', $params);
+            $b->executeStatement('delete from annuaire.lien_famille l where l.personne_id = :a and exists
+                (select 1 from annuaire.lien_famille x where x.personne_id = :g and x.membre_id = l.membre_id)', $params);
+            $b->executeStatement('delete from annuaire.lien_famille l where l.membre_id = :a and exists
+                (select 1 from annuaire.lien_famille x where x.membre_id = :g and x.personne_id = l.personne_id)', $params);
+            $b->executeStatement('update annuaire.lien_famille set personne_id = :g where personne_id = :a', $params);
+            $b->executeStatement('update annuaire.lien_famille set membre_id = :g where membre_id = :a', $params);
             // Ce qui n'était pas un doublon de l'absorbée ne l'est pas non plus de la gardée.
             $b->executeStatement(
                 'insert into annuaire.non_doublon (a, b)
@@ -227,7 +244,7 @@ final class Doublons
         try {
             $this->base->executeStatement($sql, $params);
         } catch (DriverException $e) {
-            if (in_array($e->getSQLState(), ['23P01', '23503', '23505'], true)) {
+            if (in_array($e->getSQLState(), ['23P01', '23503', '23505', '23514'], true)) {
                 throw new \DomainException($message, 0, $e);
             }
             throw $e;

@@ -8,7 +8,7 @@ namespace App\Service;
  *   personne membre du club (une adhésion de club, même passée) : nom, prénom, date de
  *       naissance, téléphone, e-mail, adresse, une adhésion
  *   autre personne : nom, prénom, e-mail, une adhésion
- *   club ou association (type structure) : nom, e-mail, adresse, une adhésion
+ *   club ou association (type structure) : nom, e-mail, adresse, sous-type, une adhésion
  *   artiste ou groupe : nom, e-mail, téléphone, une adhésion
  *   plus, pour tous, des cotisations sur chaque adhésion qui en demande (cotisation périodique,
  *   sans exemption) : sinon, « Calculer les cotisations » n'a pas été fait
@@ -25,11 +25,12 @@ final class Completude
                    case when not x.tel and x.profil in ('club', 'artiste') then 'telephone' end,
                    case when not x.mail then 'email' end,
                    case when not x.adr and x.profil in ('club', 'structure') then 'adresse' end,
+                   case when p.sous_type is null and x.profil = 'structure' then 'soustype' end,
                    case when not x.adh then 'adhesion' end,
                    case when x.sans_cotisation then 'cotisations' end
                  ], null)) as manquants,
                  -- nom (toujours renseigné), e-mail, adhésion + ce que demande le profil
-                 3 + case x.profil when 'club' then 4 else 1 end + (case when x.periodique then 1 else 0 end) as total
+                 3 + case x.profil when 'club' then 4 when 'structure' then 2 else 1 end + (case when x.periodique then 1 else 0 end) as total
           from (select case when p.type <> 'personne' then p.type
                             when y.club then 'club' else 'personne' end as profil, y.*
           from (select
