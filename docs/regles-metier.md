@@ -64,10 +64,22 @@ La liste (`GET /api/liste?mois=AAAA-MM`, service `EtatDuMois`) donne, pour chaqu
 |---|---|
 | personne membre du club | nom, prénom, date de naissance, téléphone, e-mail, adresse, une adhésion |
 | autre personne | nom, prénom, e-mail, une adhésion |
-| club ou association | nom, e-mail, adresse, une adhésion |
+| club ou association | nom, e-mail, adresse, sous-type, une adhésion |
 | artiste ou groupe | nom, e-mail, téléphone, une adhésion |
 
 À quoi s'ajoute, pour tous, « cotisations » : une adhésion qui demande une cotisation (périodique, sans exemption) n'en a aucune, c'est-à-dire que le calcul n'a pas été fait. La liste et la fiche donnent les éléments manquants et le total attendu.
+
+## Clubs et associations : sous-type et arbre « dépend de »
+
+Une fiche de type `structure` a un **sous-type** (`club_moto`, `association`, `autre`), qui permet de distinguer « tous les MC » de « toutes les associations », et un **« dépend de »** (`depend_de`) : l'entité dont elle dépend. En général une association dépend d'un MC, et un MC d'un MC au-dessus de lui. Les chapitres JaXaJ, qui sont des organisations de l'annuaire, dépendent de la mère par `organisation.parent_id`. L'ensemble forme un **arbre** ; un club sans parent est un sommet.
+
+« Dépend de » vise une organisation ou une autre fiche structure, jamais la fiche elle-même, et **sans boucle** : une structure ne dépend pas, même de loin, d'une de ses descendantes. L'API refuse avec un message clair (`DependDeValide`), un déclencheur PostgreSQL garde la règle (`depend_de_sans_boucle`). Pour une fiche qui n'est pas une structure, sous-type et « dépend de » sont vidés à l'enregistrement.
+
+`GET /api/structures` donne tous les nœuds (organisations et fiches) avec leur parent, pour choisir de qui dépend une fiche et reconstituer l'arbre ; les noms de clubs étant publics, il n'est pas limité au périmètre de l'utilisateur. Dans l'interface, la pastille « Descend de X » garde tout ce qui descend de X, à toute profondeur ; elle servira à définir les calendriers (« toutes les associations du Béarn »).
+
+## Lien famille
+
+Un lien (`annuaire.lien_famille`) dit qu'une personne est **de la famille d'un membre** (nature libre : conjointe, fils…). Il donne à cette personne le niveau « famille » pour les événements ; sans ce lien, une personne est un support ponctuel classique, donc du public. Le lien relie deux fiches de personnes, n'a pas de dates : le niveau se déduit à la lecture de l'adhésion en cours du membre. `GET /api/personnes/{id}/famille` donne les deux sens (« de la famille de », « sa famille ») ; `POST /api/liens-famille` et `DELETE /api/liens-famille/{id}` l'écrivent. C'est une information personnelle : on la voit avec le détail de la fiche, et on n'en nomme l'autre personne que si on la voit elle-même.
 
 ## Doublons et fusion
 
@@ -78,9 +90,10 @@ La liste (`GET /api/liste?mois=AAAA-MM`, service `EtatDuMois`) donne, pour chaqu
 - les champs vides de la fiche gardée (prénom, surnom, naissance) sont complétés, les commentaires mis bout à bout ;
 - les rôles, les paiements, les coordonnées et adresses passent à la fiche gardée (les coordonnées identiques ne sont pas dupliquées, les autres deviennent secondaires) ;
 - une même adhésion saisie sur les deux fiches (même association, même catégorie, dates qui se recouvrent) est réunie, de la première à la dernière date ; ses cotisations la suivent, et une cotisation présente des deux côtés sur la même période n'est gardée qu'une fois, avec tous ses paiements ;
+- les fiches qui dépendaient de l'absorbée dépendent de la gardée, qui hérite du parent de l'absorbée si elle n'en avait pas ; les liens famille passent à la fiche gardée, sans doublon ;
 - la correspondance de la reprise Free (`reprise.free_membre`, si elle existe) suit la fiche gardée.
 
-Refusée, sans rien modifier, si : deux adhésions à la même association se recouvrent avec des catégories différentes ; deux cotisations se chevauchent sans couvrir la même période ; la fiche absorbée a un compte de connexion (l'interface rattache d'abord le compte à la fiche gardée, voir `jaxaj-comptes`). Une fusion est définitive.
+Refusée, sans rien modifier, si : deux adhésions à la même association se recouvrent avec des catégories différentes ; la fusion ferait une boucle dans « dépend de » ; deux cotisations se chevauchent sans couvrir la même période ; la fiche absorbée a un compte de connexion (l'interface rattache d'abord le compte à la fiche gardée, voir `jaxaj-comptes`). Une fusion est définitive.
 
 `GET /api/homonymes?nom=&prenom=` sert à avertir avant de créer une fiche : il donne le nombre de fiches de même nom, même hors du périmètre de l'utilisateur, et seulement celles qu'il voit.
 

@@ -23,13 +23,15 @@ Une capacité limitée à des associations ne montre que les personnes qui ont o
 
 | Chemin | Opérations | Remarques |
 |---|---|---|
-| `/api/personnes` | liste, lecture, création, modification | `?q=` : mots cherchés dans nom, prénom et surnom, sans accents ni majuscules ; adresse principale, téléphone et e-mail intégrés à la fiche ; `type` (personne, artiste, structure), `statut` (actif, disparu) et `disparuLe` ; `detail: true` quand les coordonnées sont visibles |
+| `/api/personnes` | liste, lecture, création, modification | `?q=` : mots cherchés dans nom, prénom et surnom, sans accents ni majuscules ; adresse principale, téléphone et e-mail intégrés à la fiche ; `type` (personne, artiste, structure), `sousType` et `dependDe` (structures seulement), `statut` (actif, disparu) et `disparuLe` ; `detail: true` quand les coordonnées sont visibles |
 | `/api/liste` | lecture | `?mois=AAAA-MM` (mois en cours par défaut) : les personnes visibles, triées par nom, avec leur adhésion principale du mois, toutes leurs adhésions du mois, l'état de la cotisation (`aucune_adhesion`, `a_payer`, `partiel`, `paye`, `gratuit`, `sans_tarif`), le montant dû, la date de la dernière cotisation réglée, le premier passage full patch, les rôles en cours, le type, le statut et la complétude de la fiche (voir `../docs/regles-metier.md`) |
 | `/api/personnes/{id}/paiement-mois` | création | `{"mois": "AAAA-MM", "moyen": "especes"}` : crée si besoin la cotisation du mois au tarif en vigueur sur l'adhésion principale, puis enregistre le paiement du reste dû ; refusé si déjà réglée |
 | `/api/personnes/{id}/cotisations` | lecture | les cotisations de la personne avec ce qui est réglé (`regle`, `aJour`), si elles sont calculées (`calculee`) ou réglées par un paiement « Historique reconstitué » (`historique`) |
 | `/api/personnes/{id}/cotisations/calcul` | création | `{"regleesJusquau": "AAAA-MM-JJ", "simuler": true}` : calcule les cotisations d'après les adhésions et les tarifs ; administration ou capacité « historique » ; voir `../docs/regles-metier.md` |
 | `/api/personnes/{id}/completude` | lecture | `{"manquants": ["telephone"], "total": 8}` : ce qui manque à la fiche |
 | `/api/personnes/{id}/fusion` | création | `{"absorber": uuid}` : fusionne l'autre fiche dans celle-ci (administration) |
+| `/api/structures` | lecture | l'arbre « dépend de » : organisations et fiches de structures avec leur parent, leur sous-type et leur statut |
+| `/api/personnes/{id}/famille` | lecture | les liens famille d'une personne, dans les deux sens (avec le détail de la fiche) ; `POST /api/liens-famille` `{"personne", "membre", "nature"}` et `DELETE /api/liens-famille/{id}` |
 | `/api/doublons` | lecture | groupes de fiches qui se ressemblent (administration) ; `POST /api/doublons/ecarter` `{"ids": [...]}` : ce ne sont pas des doublons |
 | `/api/homonymes` | lecture | `?nom=&prenom=` : nombre de fiches de même nom, et celles que l'utilisateur voit, avant de créer une fiche |
 | `/api/personnes/{id}/acces` | lecture | `?jour=AAAA-MM-JJ&association=<uuid>` : a-t-elle une cotisation réglée ou gratuite ce jour-là ? |

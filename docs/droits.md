@@ -35,6 +35,7 @@ L'écriture se limite aux associations du droit : une capacité sur le Béarn ne
 | Action | Droit |
 |---|---|
 | créer une fiche | toute capacité, ou l'accueil |
+| ajouter ou retirer un lien famille | toute capacité ou l'accueil, depuis une fiche dont on voit le détail, vers une personne qu'on voit |
 | modifier une fiche | qui en voit le détail |
 | créer une adhésion | inscription ; l'accueil, pour la catégorie « public » de son association |
 | modifier une adhésion, changer de niveau, la clore, corriger ses dates et son exemption | historique |
