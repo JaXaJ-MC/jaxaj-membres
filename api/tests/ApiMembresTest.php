@@ -904,6 +904,73 @@ class ApiMembresTest extends WebTestCase
         self::assertSame([], $this->lire('/api/personnes/'.$membre.'/famille', $admin)['famille']);
     }
 
+    /** Lien « membre de » : des fiches de personnes rattachées à un groupe ou à une structure, avec dates et rôle. */
+    public function testLienMembre(): void
+    {
+        $admin = $this->jeton(['membres:admin']);
+        $bearn = $this->association('JaXaJ MC Béarn');
+        $personne = fn (string $nom) => $this->envoyer('POST', '/api/personnes', ['nom' => $nom, 'prenom' => 'Test'], $admin)['id'];
+        $adherer = fn (string $p, string $asso) => $this->envoyer('POST', '/api/adhesions', ['membre' => '/api/personnes/'.$p,
+            'association' => '/api/organisations/'.$asso, 'categorie' => '/api/categories/full_patch', 'debut' => '2020-01-01'], $admin);
+        $groupe = $this->envoyer('POST', '/api/personnes', ['nom' => 'Les Rugissants', 'type' => 'artiste'], $admin)['id'];
+        $club = $this->envoyer('POST', '/api/personnes', ['nom' => 'MC des Gaves', 'type' => 'structure', 'sousType' => 'club_moto'], $admin)['id'];
+        $chanteur = $personne('Chanteur');
+        $batteur = $personne('Batteur');
+        $autreGroupe = $this->envoyer('POST', '/api/personnes', ['nom' => 'Autre groupe', 'type' => 'artiste'], $admin)['id'];
+
+        $lien = $this->envoyer('POST', '/api/liens-membre', ['personne' => $chanteur, 'collectif' => $groupe, 'role' => 'chant', 'debut' => '2019-05-01'], $admin);
+        self::assertResponseStatusCodeSame(201);
+        $this->envoyer('POST', '/api/liens-membre', ['personne' => $batteur, 'collectif' => $groupe], $admin);
+        self::assertResponseStatusCodeSame(201);
+        // Une personne peut être membre de plusieurs groupes ou structures.
+        $this->envoyer('POST', '/api/liens-membre', ['personne' => $chanteur, 'collectif' => $club], $admin);
+        self::assertResponseStatusCodeSame(201);
+        $this->envoyer('POST', '/api/liens-membre', ['personne' => $chanteur, 'collectif' => $groupe], $admin);
+        self::assertResponseStatusCodeSame(409);
+        $this->envoyer('POST', '/api/liens-membre', ['personne' => $groupe, 'collectif' => $club], $admin);
+        self::assertResponseStatusCodeSame(422);   // un groupe n'est pas une personne
+        $this->envoyer('POST', '/api/liens-membre', ['personne' => $batteur, 'collectif' => $chanteur], $admin);
+        self::assertResponseStatusCodeSame(422);   // on ne rejoint pas une personne
+        $this->envoyer('POST', '/api/liens-membre', ['personne' => $batteur, 'collectif' => $club, 'debut' => '2024-01-01', 'fin' => '2023-01-01'], $admin);
+        self::assertResponseStatusCodeSame(422);
+
+        // Des deux côtés.
+        $deLuiMeme = $this->lire('/api/personnes/'.$chanteur.'/appartenances', $admin);
+        self::assertSame(['Les Rugissants', 'MC des Gaves'], array_column($deLuiMeme['membreDe'], 'nom'));
+        self::assertSame(['chant', '2019-05-01'], [$deLuiMeme['membreDe'][0]['role'], $deLuiMeme['membreDe'][0]['debut']]);
+        self::assertCount(2, $this->lire('/api/personnes/'.$groupe.'/appartenances', $admin)['membres']);
+
+        // Corriger, puis retirer.
+        $this->envoyer('PATCH', '/api/liens-membre/'.$lien['id'], ['role' => 'chant et guitare', 'fin' => '2022-12-31'], $admin);
+        self::assertResponseIsSuccessful();
+        $apres = array_values(array_filter($this->lire('/api/personnes/'.$chanteur.'/appartenances', $admin)['membreDe'], fn ($l) => $l['id'] === $lien['id']))[0];
+        self::assertSame(['chant et guitare', '2019-05-01', '2022-12-31'], [$apres['role'], $apres['debut'], $apres['fin']]);
+
+        // Un bureau du Béarn voit le détail du chanteur (adhérent) donc ses liens, mais pas la fiche du groupe
+        // (personne n'y a adhéré) : il ne peut ni la lire, ni y rattacher quelqu'un.
+        $adherer($chanteur, $bearn);
+        $gestion = $this->jeton(['membres:gestion:'.$bearn]);
+        self::assertCount(2, $this->lire('/api/personnes/'.$chanteur.'/appartenances', $gestion)['membreDe']);
+        $this->lire('/api/personnes/'.$groupe.'/appartenances', $gestion);
+        self::assertResponseStatusCodeSame(403);
+        $this->lire('/api/personnes/'.$batteur.'/appartenances', $gestion);
+        self::assertResponseStatusCodeSame(403);
+        $this->envoyer('POST', '/api/liens-membre', ['personne' => $chanteur, 'collectif' => $autreGroupe], $gestion);
+        self::assertResponseStatusCodeSame(403);
+
+        // Fusion de deux fiches de personnes : les liens suivent la fiche gardée, sans doublon.
+        $doublon = $personne('Chanteur');
+        $this->envoyer('POST', '/api/liens-membre', ['personne' => $doublon, 'collectif' => $groupe], $admin);
+        $this->envoyer('POST', '/api/liens-membre', ['personne' => $doublon, 'collectif' => $autreGroupe], $admin);
+        $this->envoyer('POST', '/api/personnes/'.$chanteur.'/fusion', ['absorber' => $doublon], $admin);
+        self::assertResponseIsSuccessful();
+        self::assertCount(3, $this->lire('/api/personnes/'.$chanteur.'/appartenances', $admin)['membreDe']);
+
+        $this->client->request('DELETE', '/api/liens-membre/'.$lien['id'], server: $admin);
+        self::assertResponseStatusCodeSame(204);
+        self::assertCount(2, $this->lire('/api/personnes/'.$chanteur.'/appartenances', $admin)['membreDe']);
+    }
+
     /** Groupes (alliances) : un filtre qui regroupe clubs, associations et chapitres, avec des dates. */
     public function testGroupesEtAlliances(): void
     {

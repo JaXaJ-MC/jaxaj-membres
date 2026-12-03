@@ -164,6 +164,14 @@ final class Doublons
                 (select 1 from annuaire.lien_famille x where x.membre_id = :g and x.personne_id = l.personne_id)', $params);
             $b->executeStatement('update annuaire.lien_famille set personne_id = :g where personne_id = :a', $params);
             $b->executeStatement('update annuaire.lien_famille set membre_id = :g where membre_id = :a', $params);
+            // Liens « membre de » : ils passent à la fiche gardée, sans doublon ni lien d'une fiche avec elle-même.
+            $b->executeStatement('delete from annuaire.lien_membre where (personne_id = :a and collectif_id = :g) or (personne_id = :g and collectif_id = :a)', $params);
+            $b->executeStatement('delete from annuaire.lien_membre l where l.personne_id = :a and exists
+                (select 1 from annuaire.lien_membre x where x.personne_id = :g and x.collectif_id = l.collectif_id)', $params);
+            $b->executeStatement('delete from annuaire.lien_membre l where l.collectif_id = :a and exists
+                (select 1 from annuaire.lien_membre x where x.collectif_id = :g and x.personne_id = l.personne_id)', $params);
+            $b->executeStatement('update annuaire.lien_membre set personne_id = :g where personne_id = :a', $params);
+            $b->executeStatement('update annuaire.lien_membre set collectif_id = :g where collectif_id = :a', $params);
             // Ce qui n'était pas un doublon de l'absorbée ne l'est pas non plus de la gardée.
             $b->executeStatement(
                 'insert into annuaire.non_doublon (a, b)
