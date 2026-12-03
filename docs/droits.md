@@ -43,7 +43,7 @@ L'écriture se limite aux associations du droit : une capacité sur le Béarn ne
 | attribuer ou corriger un rôle | historique |
 | calculer les cotisations | administration, ou historique (adhésions de ses associations seulement) |
 | encaisser, créer une cotisation | trésorerie ; l'accueil, pour le public |
-| supprimer une adhésion ou un rôle, saisir un tarif, fusionner des doublons, gérer les groupes et leurs membres, rattacher une organisation à l'arbre | administration |
+| supprimer une adhésion ou un rôle, saisir un tarif, choisir les couleurs d'une organisation ou d'une structure, fusionner des doublons, gérer les groupes et leurs membres, rattacher une organisation à l'arbre | administration |
 
 Lire les tarifs, les catégories et les organisations est ouvert à tout compte qui a un droit sur les membres.
 

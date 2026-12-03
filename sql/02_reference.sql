@@ -19,6 +19,10 @@ begin
   update annuaire.organisation
      set volet = case when nom = 'JaXaJ Productions' then 'evenementiel' else 'club' end
    where genre = 'association_jaxaj';
+  -- Couleurs d'identification : la principale, puis des bandes, et la couleur du texte posé dessus.
+  update annuaire.organisation set couleurs = '{#616161}', couleur_texte = '#FFFFFF' where nom = 'JaXaJ MC';
+  update annuaire.organisation set couleurs = '{#FFD700,#FF0000,#0000FF}', couleur_texte = '#000000' where nom = 'JaXaJ MC Béarn';
+  update annuaire.organisation set couleurs = '{#DC241F,#FFFFFF,#009543}', couleur_texte = '#FFFFFF' where nom = 'JaXaJ MC Euskadi';
 end
 $$;
 

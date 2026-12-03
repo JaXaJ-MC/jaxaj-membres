@@ -904,6 +904,42 @@ class ApiMembresTest extends WebTestCase
         self::assertSame([], $this->lire('/api/personnes/'.$membre.'/famille', $admin)['famille']);
     }
 
+    /** Couleurs d'organisateur : une principale, des bandes, un texte ; administration seulement. */
+    public function testCouleursDesStructures(): void
+    {
+        $admin = $this->jeton(['membres:admin']);
+        $bearn = $this->association('JaXaJ MC Béarn');
+        $club = $this->envoyer('POST', '/api/personnes', ['nom' => 'MC des Gaves', 'type' => 'structure', 'sousType' => 'club_moto'], $admin)['id'];
+        $couleurs = fn (string $id) => array_values(array_filter($this->lire('/api/structures', $admin), fn ($s) => $s['id'] === $id))[0];
+
+        // Les trois organisations de départ ont leurs couleurs.
+        self::assertSame(['#FFD700', '#FF0000', '#0000FF'], $couleurs($bearn)['couleurs']);
+        self::assertSame('#000000', $couleurs($bearn)['couleurTexte']);
+        self::assertSame([], $couleurs($club)['couleurs']);
+
+        $this->envoyer('PUT', '/api/structures/'.$club.'/couleurs', ['couleurs' => ['#ffd700', '#0000ff'], 'texte' => '#000000'], $admin);
+        self::assertResponseIsSuccessful();
+        self::assertSame([['#FFD700', '#0000FF'], '#000000'], [$couleurs($club)['couleurs'], $couleurs($club)['couleurTexte']]);
+        $this->envoyer('PUT', '/api/structures/'.$bearn.'/couleurs', ['couleurs' => ['#123456'], 'texte' => null], $admin);
+        self::assertSame(['#123456'], $couleurs($bearn)['couleurs']);
+
+        // Refusés : format, nombre, droits, fiche qui n'est pas une structure.
+        foreach ([['couleurs' => ['jaune']], ['couleurs' => ['#FFD700', '#FF0000', '#0000FF', '#00FF00', '#FFFFFF']], ['couleurs' => 'rouge'], ['couleurs' => ['#FFD700'], 'texte' => 'noir']] as $mauvais) {
+            $this->envoyer('PUT', '/api/structures/'.$club.'/couleurs', $mauvais, $admin);
+            self::assertResponseStatusCodeSame(400);
+        }
+        $gestion = $this->jeton(['membres:gestion:'.$bearn]);
+        $this->envoyer('PUT', '/api/structures/'.$club.'/couleurs', ['couleurs' => ['#FFD700']], $gestion);
+        self::assertResponseStatusCodeSame(403);
+        $personne = $this->envoyer('POST', '/api/personnes', ['nom' => 'Dupont'], $admin)['id'];
+        $this->envoyer('PUT', '/api/structures/'.$personne.'/couleurs', ['couleurs' => ['#FFD700']], $admin);
+        self::assertResponseStatusCodeSame(404);
+
+        // Une liste vide retire les couleurs, et le texte avec.
+        $this->envoyer('PUT', '/api/structures/'.$club.'/couleurs', ['couleurs' => [], 'texte' => '#000000'], $admin);
+        self::assertSame([[], null], [$couleurs($club)['couleurs'], $couleurs($club)['couleurTexte']]);
+    }
+
     /** Lien « membre de » : des fiches de personnes rattachées à un groupe ou à une structure, avec dates et rôle. */
     public function testLienMembre(): void
     {

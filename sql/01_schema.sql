@@ -43,6 +43,12 @@ create table annuaire.entite (
   unique (id, nature)
 );
 
+-- Couleurs d'organisateur : au plus quatre, au format #RRGGBB en majuscules.
+create function annuaire.couleurs_valides(p_couleurs text[]) returns boolean
+language sql immutable as $$
+  select cardinality(p_couleurs) <= 4 and not exists (select 1 from unnest(p_couleurs) c where c !~ '^#[0-9A-F]{6}$')
+$$;
+
 create table annuaire.personne (
   id             uuid primary key default gen_random_uuid(),
   nature         text not null default 'physique' check (nature = 'physique'),
@@ -58,6 +64,8 @@ create table annuaire.personne (
   depend_de      uuid references annuaire.entite (id),  -- structures : de qui elles dépendent (arbre)
   date_naissance date,
   commentaire    text,
+  couleurs       text[] not null default '{}',  -- structures : couleur principale, puis bandes
+  couleur_texte  text,
   recherche      text generated always as (annuaire.normaliser(
                    nom || ' ' || coalesce(prenom, '') || ' ' || coalesce(surnom, ''))) stored,
   cree_le        timestamptz not null default now(),
@@ -65,7 +73,8 @@ create table annuaire.personne (
   foreign key (id, nature) references annuaire.entite (id, nature) on delete cascade,
   constraint personne_disparu_le_check check (statut = 'disparu' or disparu_le is null),
   constraint personne_structure_check check ((sous_type is null and depend_de is null) or type = 'structure'),
-  constraint personne_depend_de_soi_check check (depend_de is distinct from id)
+  constraint personne_depend_de_soi_check check (depend_de is distinct from id),
+  constraint personne_couleurs_check check (annuaire.couleurs_valides(couleurs) and (couleur_texte is null or couleur_texte ~ '^#[0-9A-F]{6}$'))
 );
 
 -- Lien famille : une personne est de la famille d'un membre, ce qui lui donne le niveau « famille ».
@@ -110,9 +119,12 @@ create table annuaire.organisation (
   rna         text,  -- numéro du répertoire national des associations
   siret       text,
   commentaire text,
+  couleurs    text[] not null default '{}',  -- couleur principale, puis bandes
+  couleur_texte text,
   cree_le     timestamptz not null default now(),
   modifie_le  timestamptz not null default now(),
-  foreign key (id, nature) references annuaire.entite (id, nature) on delete cascade
+  foreign key (id, nature) references annuaire.entite (id, nature) on delete cascade,
+  constraint organisation_couleurs_check check (annuaire.couleurs_valides(couleurs) and (couleur_texte is null or couleur_texte ~ '^#[0-9A-F]{6}$'))
 );
 
 -- « Dépend de », pour une fiche structure (depend_de) comme pour une organisation (parent_id) : l'arbre
