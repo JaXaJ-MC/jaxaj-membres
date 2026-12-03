@@ -40,7 +40,7 @@ Une capacité limitée à des associations ne montre que les personnes qui ont o
 | `/api/adhesions/{id}/changement` | création | `{"categorie": "full_patch", "date": "AAAA-MM-JJ"}` : change de niveau, en close l'adhésion la veille et ouvre la nouvelle à la date, même association, en une transaction |
 | `/api/roles` | liste, lecture, création, modification, suppression | rôle d'une personne dans une organisation (president, vice_president, tresorier, vice_tresorier, secretaire, sergent_armes, chef_de_file, representant) sur une période ; `?personne=`, `?organisation=` ; un seul titulaire à la fois par organisation, sauf « representant » (422, le message nomme le titulaire en place) ; fin de mandat par `fin` ; suppression réservée à l'administration |
 | `/api/cotisations` | liste, lecture, création | `?adhesion=`, `?membre=` ; sans `fin`, couvre le mois ; sans `montant`, le tarif en vigueur s'applique |
-| `/api/organisations` | liste, lecture | associations JaXaJ (avec leur volet), clubs… |
+| `/api/organisations` | liste, lecture | associations JaXaJ (avec leur volet), clubs… ; `dependDe` : l'entité dont l'organisation dépend ; `PATCH /api/organisations/{id}/depend-de` `{"dependDe": uuid ou null}` (administration, sans boucle) |
 | `/api/categories` | liste, lecture | catégories avec leur volet (club, evenementiel) et leur mode de cotisation |
 | `/api/tarifs` | liste, lecture, création, modification, suppression | écriture réservée à l'administration ; `typeFiche` facultatif ; 0 € = gratuit ; refus (409) si deux tarifs se chevauchent, suppression refusée s'il a servi à une cotisation |
 
