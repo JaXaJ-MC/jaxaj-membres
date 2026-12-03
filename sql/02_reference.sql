@@ -23,6 +23,7 @@ begin
   update annuaire.organisation set couleurs = '{#616161}', couleur_texte = '#FFFFFF' where nom = 'JaXaJ MC';
   update annuaire.organisation set couleurs = '{#FFD700,#FF0000,#0000FF}', couleur_texte = '#000000' where nom = 'JaXaJ MC Béarn';
   update annuaire.organisation set couleurs = '{#DC241F,#FFFFFF,#009543}', couleur_texte = '#FFFFFF' where nom = 'JaXaJ MC Euskadi';
+  update annuaire.organisation set couleurs = '{#FFFFFF}', couleur_texte = '#000000', couleur_liseret = '#000000' where nom = 'JaXaJ Productions';
 end
 $$;
 
