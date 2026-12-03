@@ -68,27 +68,6 @@ create table annuaire.personne (
   constraint personne_depend_de_soi_check check (depend_de is distinct from id)
 );
 
--- Pas de boucle : une structure ne dépend pas, même de loin, d'une de ses descendantes. Seules les
--- fiches « structure » peuvent former une boucle (une organisation ne pointe jamais vers une fiche).
-create function annuaire.refuser_boucle_depend_de() returns trigger
-language plpgsql as $$
-begin
-  if new.depend_de is not null and exists (
-    with recursive ascendants(id) as (
-      select new.depend_de
-      union
-      select p.depend_de from annuaire.personne p join ascendants a on p.id = a.id where p.depend_de is not null
-    )
-    select 1 from ascendants where id = new.id
-  ) then
-    raise exception 'Boucle : une structure ne peut pas dépendre d''une de ses descendantes' using errcode = '23514';
-  end if;
-  return new;
-end
-$$;
-create trigger depend_de_sans_boucle before insert or update of depend_de on annuaire.personne
-  for each row execute function annuaire.refuser_boucle_depend_de();
-
 -- Lien famille : une personne est de la famille d'un membre, ce qui lui donne le niveau « famille ».
 create table annuaire.lien_famille (
   id          uuid primary key default gen_random_uuid(),
@@ -108,7 +87,7 @@ create table annuaire.organisation (
   sigle       text,
   genre       text not null check (genre in
                 ('association_jaxaj', 'club_moto', 'association', 'entreprise', 'autre')),
-  parent_id   uuid references annuaire.organisation (id),  -- association mère d'un chapitre
+  parent_id   uuid references annuaire.entite (id),  -- de qui elle dépend : la mère d'un chapitre, un club…
   volet       text check (volet in ('club', 'evenementiel')),  -- associations JaXaJ : club ou événementiel
   rna         text,  -- numéro du répertoire national des associations
   siret       text,
@@ -118,6 +97,51 @@ create table annuaire.organisation (
   foreign key (id, nature) references annuaire.entite (id, nature) on delete cascade
 );
 
+-- « Dépend de », pour une fiche structure (depend_de) comme pour une organisation (parent_id) : l'arbre
+-- traverse les deux tables. Pas de boucle : on ne dépend pas, même de loin, d'une de ses descendantes.
+create function annuaire.parent_de(p_id uuid) returns uuid
+language sql stable as $$
+  select coalesce((select depend_de from annuaire.personne where id = p_id),
+                  (select parent_id from annuaire.organisation where id = p_id))
+$$;
+
+create function annuaire.refuser_boucle_depend_de() returns trigger
+language plpgsql as $$
+begin
+  if new.depend_de is not null and exists (
+    with recursive ascendants(id) as (
+      select new.depend_de
+      union
+      select x.p from ascendants a, lateral (select annuaire.parent_de(a.id) as p) x where x.p is not null
+    )
+    select 1 from ascendants where id = new.id
+  ) then
+    raise exception 'Boucle : une structure ne peut pas dépendre d''une de ses descendantes' using errcode = '23514';
+  end if;
+  return new;
+end
+$$;
+create trigger depend_de_sans_boucle before insert or update of depend_de on annuaire.personne
+  for each row execute function annuaire.refuser_boucle_depend_de();
+
+create function annuaire.refuser_boucle_parent_organisation() returns trigger
+language plpgsql as $$
+begin
+  if new.parent_id is not null and exists (
+    with recursive ascendants(id) as (
+      select new.parent_id
+      union
+      select x.p from ascendants a, lateral (select annuaire.parent_de(a.id) as p) x where x.p is not null
+    )
+    select 1 from ascendants where id = new.id
+  ) then
+    raise exception 'Boucle : une organisation ne peut pas dépendre d''une de ses descendantes' using errcode = '23514';
+  end if;
+  return new;
+end
+$$;
+create trigger parent_sans_boucle before insert or update of parent_id on annuaire.organisation
+  for each row execute function annuaire.refuser_boucle_parent_organisation();
 -- Paires de fiches qui se ressemblent mais ne sont pas des doublons (homonymes) : la page des
 -- doublons ne les propose plus.
 create table annuaire.non_doublon (

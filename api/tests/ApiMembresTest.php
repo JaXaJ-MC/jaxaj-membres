@@ -966,4 +966,53 @@ class ApiMembresTest extends WebTestCase
         self::assertResponseStatusCodeSame(204);
         self::assertArrayNotHasKey('Réseau du Sud', $groupes());
     }
+
+    /** La mère et les chapitres peuvent dépendre d'un club : l'arbre traverse organisations et fiches. */
+    public function testUneOrganisationDependDUnClub(): void
+    {
+        $admin = $this->jeton(['membres:admin']);
+        $mere = $this->association('JaXaJ MC');
+        $bearn = $this->association('JaXaJ MC Béarn');
+        $structure = fn (string $nom, array $plus = []) => $this->envoyer('POST', '/api/personnes', ['nom' => $nom, 'type' => 'structure'] + $plus, $admin)['id'];
+        $dependDe = fn (string $organisation, ?string $cible) => $this->envoyer('PATCH', '/api/organisations/'.$organisation.'/depend-de', ['dependDe' => $cible], $admin);
+        $arbre = fn () => array_column($this->lire('/api/structures', $admin), null, 'id');
+
+        // La mère dépend d'un MC au-dessus d'elle (une fiche), qui est un sommet.
+        $dessus = $structure('MC National', ['sousType' => 'club_moto']);
+        $dependDe($mere, $dessus);
+        self::assertResponseIsSuccessful();
+        self::assertSame($dessus, $arbre()[$mere]['dependDe']);
+        self::assertSame($mere, $arbre()[$bearn]['dependDe']);  // les chapitres dépendent toujours de la mère
+
+        // Des boucles refusées, sur toute la chaîne : le MC ne dépend pas de la mère, ni d'un de ses chapitres.
+        $boucle = $this->envoyer('PATCH', '/api/personnes/'.$dessus, ['dependDe' => $bearn], $admin);
+        self::assertResponseStatusCodeSame(422);
+        self::assertStringContainsString('boucle', $boucle['detail']);
+        $this->envoyer('PATCH', '/api/personnes/'.$dessus, ['dependDe' => $mere], $admin);
+        self::assertResponseStatusCodeSame(422);
+        $enfant = $structure('MC Local', ['dependDe' => $bearn]);
+        $dependDe($mere, $enfant);
+        self::assertResponseStatusCodeSame(422);  // l'enfant d'un chapitre descend de la mère
+        $dependDe($mere, $mere);
+        self::assertResponseStatusCodeSame(422);
+        $dependDe($mere, $this->envoyer('POST', '/api/personnes', ['nom' => 'Quidam'], $admin)['id']);
+        self::assertResponseStatusCodeSame(422);  // une personne physique n'est pas un club
+
+        // Retirer le parent, droit réservé à l'administration.
+        $this->envoyer('PATCH', '/api/organisations/'.$mere.'/depend-de', ['dependDe' => null], $this->jeton(['membres:gestion']));
+        self::assertResponseStatusCodeSame(403);
+        $dependDe($mere, null);
+        self::assertNull($arbre()[$mere]['dependDe']);
+
+        // Fusion : une organisation qui dépendait de l'absorbée dépend de la gardée.
+        $dependDe($mere, $dessus);
+        $gardee = $structure('MC National', ['sousType' => 'club_moto']);
+        $this->envoyer('POST', '/api/personnes/'.$gardee.'/fusion', ['absorber' => $dessus], $admin);
+        self::assertResponseIsSuccessful();
+        self::assertSame($gardee, $arbre()[$mere]['dependDe']);
+
+        // La lecture des organisations donne de qui chacune dépend.
+        $organisations = array_column($this->lire('/api/organisations', $admin), null, 'id');
+        self::assertSame($gardee, $organisations[$mere]['dependDe']);
+    }
 }

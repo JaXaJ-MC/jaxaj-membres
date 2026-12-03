@@ -150,6 +150,9 @@ final class Doublons
                 'update annuaire.personne g set sous_type = coalesce(g.sous_type, a.sous_type),
                    depend_de = coalesce(g.depend_de, case when a.depend_de <> :g then a.depend_de end)
                  from annuaire.personne a where g.id = :g and a.id = :a', $params);
+            // Une organisation qui dépendait de l'absorbée dépend de la gardée.
+            $this->deplacer('update annuaire.organisation set parent_id = :g where parent_id = :a', $params,
+                'Fusionner ces fiches ferait une boucle dans « dépend de » : corrigez d\'abord de qui dépendent les organisations.');
             // Groupes : les appartenances suivent la fiche gardée.
             $this->deplacer('update annuaire.appartenance set entite_id = :g where entite_id = :a', $params,
                 'Les deux fiches appartiennent au même groupe sur des dates qui se recouvrent : corrigez d\'abord leurs dates.');

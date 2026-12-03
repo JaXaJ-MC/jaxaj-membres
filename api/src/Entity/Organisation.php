@@ -38,10 +38,10 @@ class Organisation
     #[Groups(['organisation:lire'])]
     private string $genre;
 
-    #[ORM\ManyToOne]
-    #[ORM\JoinColumn(name: 'parent_id')]
+    /** L'entité dont elle dépend : la mère d'un chapitre, ou une fiche de club ; vide pour un sommet. */
+    #[ORM\Column(name: 'parent_id', type: 'uuid', nullable: true)]
     #[Groups(['organisation:lire'])]
-    private ?Organisation $parent = null;
+    private ?Uuid $dependDe = null;
 
     /** Associations JaXaJ : club (mère et chapitres) ou evenementiel (Productions). */
     #[ORM\Column(nullable: true)]
@@ -52,6 +52,6 @@ class Organisation
     public function getNom(): string { return $this->nom; }
     public function getSigle(): ?string { return $this->sigle; }
     public function getGenre(): string { return $this->genre; }
-    public function getParent(): ?Organisation { return $this->parent; }
+    public function getDependDe(): ?Uuid { return $this->dependDe; }
     public function getVolet(): ?string { return $this->volet; }
 }
