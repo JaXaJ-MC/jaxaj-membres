@@ -922,9 +922,14 @@ class ApiMembresTest extends WebTestCase
         self::assertSame([['#FFD700', '#0000FF'], '#000000'], [$couleurs($club)['couleurs'], $couleurs($club)['couleurTexte']]);
         $this->envoyer('PUT', '/api/structures/'.$bearn.'/couleurs', ['couleurs' => ['#123456'], 'texte' => null], $admin);
         self::assertSame(['#123456'], $couleurs($bearn)['couleurs']);
+        // Un liseré facultatif : les Hells Angels, fond blanc, texte et liseré rouges.
+        $this->envoyer('PUT', '/api/structures/'.$club.'/couleurs', ['couleurs' => ['#ffffff'], 'texte' => '#ff0000', 'liseret' => '#ff0000'], $admin);
+        self::assertSame([['#FFFFFF'], '#FF0000', '#FF0000'], [$couleurs($club)['couleurs'], $couleurs($club)['couleurTexte'], $couleurs($club)['couleurLiseret']]);
+        $this->envoyer('PUT', '/api/structures/'.$club.'/couleurs', ['couleurs' => ['#FFFFFF']], $admin);
+        self::assertNull($couleurs($club)['couleurLiseret']);
 
         // Refusés : format, nombre, droits, fiche qui n'est pas une structure.
-        foreach ([['couleurs' => ['jaune']], ['couleurs' => ['#FFD700', '#FF0000', '#0000FF', '#00FF00', '#FFFFFF']], ['couleurs' => 'rouge'], ['couleurs' => ['#FFD700'], 'texte' => 'noir']] as $mauvais) {
+        foreach ([['couleurs' => ['jaune']], ['couleurs' => ['#FFD700', '#FF0000', '#0000FF', '#00FF00', '#FFFFFF']], ['couleurs' => 'rouge'], ['couleurs' => ['#FFD700'], 'texte' => 'noir'], ['couleurs' => ['#FFD700'], 'liseret' => 'rouge']] as $mauvais) {
             $this->envoyer('PUT', '/api/structures/'.$club.'/couleurs', $mauvais, $admin);
             self::assertResponseStatusCodeSame(400);
         }
@@ -938,6 +943,9 @@ class ApiMembresTest extends WebTestCase
         // Une liste vide retire les couleurs, et le texte avec.
         $this->envoyer('PUT', '/api/structures/'.$club.'/couleurs', ['couleurs' => [], 'texte' => '#000000'], $admin);
         self::assertSame([[], null], [$couleurs($club)['couleurs'], $couleurs($club)['couleurTexte']]);
+        $this->envoyer('PUT', '/api/structures/'.$club.'/couleurs', ['couleurs' => ['#FFFFFF'], 'liseret' => '#FF0000'], $admin);
+        $this->envoyer('PUT', '/api/structures/'.$club.'/couleurs', ['couleurs' => [], 'liseret' => '#FF0000'], $admin);
+        self::assertNull($couleurs($club)['couleurLiseret']);   // pas de couleur, pas de liseré
     }
 
     /** Lien « membre de » : des fiches de personnes rattachées à un groupe ou à une structure, avec dates et rôle. */

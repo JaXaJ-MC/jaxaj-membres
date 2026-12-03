@@ -66,6 +66,7 @@ create table annuaire.personne (
   commentaire    text,
   couleurs       text[] not null default '{}',  -- structures : couleur principale, puis bandes
   couleur_texte  text,
+  couleur_liseret text,  -- contour facultatif
   recherche      text generated always as (annuaire.normaliser(
                    nom || ' ' || coalesce(prenom, '') || ' ' || coalesce(surnom, ''))) stored,
   cree_le        timestamptz not null default now(),
@@ -74,7 +75,8 @@ create table annuaire.personne (
   constraint personne_disparu_le_check check (statut = 'disparu' or disparu_le is null),
   constraint personne_structure_check check ((sous_type is null and depend_de is null) or type = 'structure'),
   constraint personne_depend_de_soi_check check (depend_de is distinct from id),
-  constraint personne_couleurs_check check (annuaire.couleurs_valides(couleurs) and (couleur_texte is null or couleur_texte ~ '^#[0-9A-F]{6}$'))
+  constraint personne_couleurs_check check (annuaire.couleurs_valides(couleurs) and (couleur_texte is null or couleur_texte ~ '^#[0-9A-F]{6}$')
+    and (couleur_liseret is null or couleur_liseret ~ '^#[0-9A-F]{6}$'))
 );
 
 -- Lien famille : une personne est de la famille d'un membre, ce qui lui donne le niveau « famille ».
@@ -121,10 +123,12 @@ create table annuaire.organisation (
   commentaire text,
   couleurs    text[] not null default '{}',  -- couleur principale, puis bandes
   couleur_texte text,
+  couleur_liseret text,  -- contour facultatif
   cree_le     timestamptz not null default now(),
   modifie_le  timestamptz not null default now(),
   foreign key (id, nature) references annuaire.entite (id, nature) on delete cascade,
-  constraint organisation_couleurs_check check (annuaire.couleurs_valides(couleurs) and (couleur_texte is null or couleur_texte ~ '^#[0-9A-F]{6}$'))
+  constraint organisation_couleurs_check check (annuaire.couleurs_valides(couleurs) and (couleur_texte is null or couleur_texte ~ '^#[0-9A-F]{6}$')
+    and (couleur_liseret is null or couleur_liseret ~ '^#[0-9A-F]{6}$'))
 );
 
 -- « Dépend de », pour une fiche structure (depend_de) comme pour une organisation (parent_id) : l'arbre
