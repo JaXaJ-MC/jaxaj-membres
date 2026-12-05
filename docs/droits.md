@@ -45,6 +45,8 @@ L'écriture se limite aux associations du droit : une capacité sur le Béarn ne
 | encaisser, créer une cotisation | trésorerie ; l'accueil, pour le public |
 | supprimer une adhésion ou un rôle, saisir un tarif, choisir les couleurs d'une organisation ou d'une structure, fusionner des doublons, gérer les groupes et leurs membres, rattacher une organisation à l'arbre | administration |
 
+La traçabilité (qui a créé et modifié une fiche, une adhésion, un paiement) n'est visible que de l'administration.
+
 Lire les tarifs, les catégories et les organisations est ouvert à tout compte qui a un droit sur les membres.
 
 ## Créer le compte d'un bénévole

@@ -67,6 +67,8 @@ create table annuaire.personne (
   couleurs       text[] not null default '{}',  -- structures : couleur principale, puis bandes
   couleur_texte  text,
   couleur_liseret text,  -- contour facultatif
+  cree_par       uuid,  -- la personne du compte qui a créé la fiche (clé étrangère ajoutée plus bas)
+  modifie_par    uuid,
   recherche      text generated always as (annuaire.normaliser(
                    nom || ' ' || coalesce(prenom, '') || ' ' || coalesce(surnom, ''))) stored,
   cree_le        timestamptz not null default now(),
@@ -300,6 +302,8 @@ create table adhesion.adhesion (
   exemption      text,  -- motif d'exemption de cotisation (statuts…) : cotisations gratuites
   cree_le        timestamptz not null default now(),
   modifie_le     timestamptz not null default now(),
+  cree_par       uuid references annuaire.personne (id) on delete set null,
+  modifie_par    uuid references annuaire.personne (id) on delete set null,
   check (not isempty(periode)),
   exclude using gist (membre_id with =, association_id with =, periode with &&)
 );
@@ -329,7 +333,10 @@ create table adhesion.paiement (
   moyen         text not null check (moyen in
                   ('especes', 'cheque', 'virement', 'carte', 'en_ligne', 'autre')),
   reference     text,  -- numéro de chèque, identifiant de transaction…
-  cree_le       timestamptz not null default now()
+  cree_le       timestamptz not null default now(),
+  modifie_le    timestamptz not null default now(),
+  cree_par      uuid references annuaire.personne (id) on delete set null,
+  modifie_par   uuid references annuaire.personne (id) on delete set null
 );
 
 -- Affectation d'un paiement à une ou plusieurs cotisations (trois mois payés d'un coup…).
@@ -373,6 +380,38 @@ create trigger maj before update on annuaire.representation
   for each row execute function annuaire.maj_modifie_le();
 create trigger maj before update on adhesion.adhesion
   for each row execute function annuaire.maj_modifie_le();
+
+alter table annuaire.personne add constraint personne_cree_par_fkey foreign key (cree_par) references annuaire.personne (id) on delete set null;
+alter table annuaire.personne add constraint personne_modifie_par_fkey foreign key (modifie_par) references annuaire.personne (id) on delete set null;
+
+-- Qui a créé et modifié : l'auteur vient du réglage de session `app.utilisateur`, posé par l'API à chaque requête ; sans lui
+-- (ligne de commande, reprise de données), il reste vide.
+-- La personne qui agit, si sa fiche existe (un jeton d'une personne inconnue n'est pas une erreur : pas d'auteur).
+create function annuaire.utilisateur_courant() returns uuid
+language sql stable as $$
+  select p.id from annuaire.personne p where p.id = nullif(current_setting('app.utilisateur', true), '')::uuid
+$$;
+
+create function annuaire.maj_auteur() returns trigger
+language plpgsql as $$
+declare v_auteur uuid := annuaire.utilisateur_courant();
+begin
+  if tg_op = 'INSERT' then
+    new.cree_par := coalesce(new.cree_par, v_auteur);
+    new.modifie_par := coalesce(new.modifie_par, v_auteur);
+  elsif new.modifie_par is not distinct from old.modifie_par then
+    -- Une modification sans utilisateur (maintenance) garde le dernier auteur connu ; un changement explicite est respecté
+    -- (la fusion de doublons rattache les auteurs à la fiche gardée).
+    new.modifie_par := coalesce(v_auteur, old.modifie_par);
+  end if;
+  return new;
+end
+$$;
+
+create trigger auteur before insert or update on annuaire.personne for each row execute function annuaire.maj_auteur();
+create trigger auteur before insert or update on adhesion.adhesion for each row execute function annuaire.maj_auteur();
+create trigger auteur before insert or update on adhesion.paiement for each row execute function annuaire.maj_auteur();
+create trigger maj before update on adhesion.paiement for each row execute function annuaire.maj_modifie_le();
 
 -- ---------------------------------------------------------------- création simplifiée
 

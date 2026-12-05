@@ -48,6 +48,7 @@ erDiagram
 - `adresse` et `contact` : plusieurs par entité, une principale par type. Le code postal est un texte et le pays un code ISO à deux lettres.
 - `representation` : qui représente quelle organisation, à quel titre et quand. Le bureau de chaque association (président, vice-président, trésorier, vice-trésorier, secrétaire, sergent d'armes, chef de file), ou une personne venue sous l'égide de son club ou de son association moto (représentant). Un seul titulaire à la fois par rôle et par organisation, sauf représentant.
 - `lien_famille` : une personne est de la famille d'un membre (nature libre) ; donne le niveau « famille » pour les événements.
+- `cree_par`, `modifie_par` (personnes, adhésions, paiements) : la personne du compte connecté qui a créé et modifié la ligne en dernier, posée par des déclencheurs ; voir la traçabilité dans `regles-metier.md`.
 - `lien_membre` : une personne fait partie d'un groupe (fiche artiste) ou d'une structure (club, association), avec un rôle et des dates facultatifs. La fiche de la personne n'est pas remplacée : elle est rattachée.
 - `groupe` et `appartenance` : un groupe (alliance, réseau) et ses membres datés, clubs, associations ou chapitres. Ce n'est pas une organisation et il n'est pas dans l'arbre « dépend de ».
 - `non_doublon` : paires de fiches qui se ressemblent sans être des doublons ; la page des doublons ne les propose plus.

@@ -22,11 +22,11 @@ class ApiMembresTest extends WebTestCase
     }
 
     /** Jeton tel que l'appli comptes le délivre. */
-    private function jeton(array $droits): array
+    private function jeton(array $droits, string $personne = '0190f1d2-0000-7000-8000-000000000002'): array
     {
         $jwt = static::getContainer()->get(JWTEncoderInterface::class)->encode([
             'username' => 'test@example.org', 'compte' => '0190f1d2-0000-7000-8000-000000000001',
-            'personne' => '0190f1d2-0000-7000-8000-000000000002', 'droits' => $droits,
+            'personne' => $personne, 'droits' => $droits,
         ]);
 
         return ['HTTP_AUTHORIZATION' => 'Bearer '.$jwt, 'HTTP_ACCEPT' => 'application/json'];
@@ -946,6 +946,66 @@ class ApiMembresTest extends WebTestCase
         $this->envoyer('PUT', '/api/structures/'.$club.'/couleurs', ['couleurs' => ['#FFFFFF'], 'liseret' => '#FF0000'], $admin);
         $this->envoyer('PUT', '/api/structures/'.$club.'/couleurs', ['couleurs' => [], 'liseret' => '#FF0000'], $admin);
         self::assertNull($couleurs($club)['couleurLiseret']);   // pas de couleur, pas de liseré
+    }
+
+    /** Traçabilité : qui a créé et modifié les fiches, les adhésions et les paiements. */
+    public function testTracabilite(): void
+    {
+        $base = static::getContainer()->get(Connection::class);
+        $admin = $this->jeton(['membres:admin']);                 // personne inconnue de l'annuaire : pas d'auteur
+        $bearn = $this->association('JaXaJ MC Béarn');
+        $nom = fn (string $id) => $base->fetchOne("select concat_ws(' ', prenom, nom) from annuaire.personne where id = :i", ['i' => $id]);
+        // Deux bénévoles réels : Alice (inscription) et Bruno (historique et trésorerie).
+        $alice = $this->envoyer('POST', '/api/personnes', ['nom' => 'Martin', 'prenom' => 'Alice'], $admin)['id'];
+        $bruno = $this->envoyer('POST', '/api/personnes', ['nom' => 'Durand', 'prenom' => 'Bruno'], $admin)['id'];
+        $par = fn (string $table, string $id, string $colonne) => $base->fetchOne("select $colonne from $table where id = :i", ['i' => $id]);
+        self::assertNull($par('annuaire.personne', $alice, 'cree_par'));   // créée par un jeton sans fiche : pas d'auteur
+
+        $jAlice = $this->jeton(['membres:inscription'], $alice);
+        $jBruno = $this->jeton(['membres:historique', 'membres:tresorerie'], $bruno);
+
+        // Alice crée une fiche et une adhésion : elle en est la créatrice et la dernière modificatrice.
+        $membre = $this->envoyer('POST', '/api/personnes', ['nom' => 'Petit', 'prenom' => 'Paul'], $jAlice)['id'];
+        $adhesion = $this->envoyer('POST', '/api/adhesions', ['membre' => '/api/personnes/'.$membre, 'association' => '/api/organisations/'.$bearn,
+            'categorie' => '/api/categories/full_patch', 'debut' => '2026-01-01'], $jAlice)['id'];
+        self::assertSame([$alice, $alice], [$par('annuaire.personne', $membre, 'cree_par'), $par('annuaire.personne', $membre, 'modifie_par')]);
+        self::assertSame([$alice, $alice], [$par('adhesion.adhesion', $adhesion, 'cree_par'), $par('adhesion.adhesion', $adhesion, 'modifie_par')]);
+
+        // Bruno corrige l'adhésion : la créatrice reste Alice, le dernier modificateur devient Bruno.
+        $this->envoyer('PATCH', '/api/adhesions/'.$adhesion, ['commentaire' => 'corrigé'], $jBruno);
+        self::assertResponseIsSuccessful();
+        self::assertSame([$alice, $bruno], [$par('adhesion.adhesion', $adhesion, 'cree_par'), $par('adhesion.adhesion', $adhesion, 'modifie_par')]);
+
+        // Bruno encaisse : le paiement porte son nom.
+        $this->envoyer('POST', '/api/personnes/'.$membre.'/paiement-mois', ['mois' => '2026-03', 'moyen' => 'especes'], $jBruno);
+        self::assertResponseIsSuccessful();
+        $paiement = $base->fetchOne('select id from adhesion.paiement where payeur_id = :i', ['i' => $membre]);
+        self::assertNotFalse($paiement, 'le paiement est enregistré');
+        self::assertSame([$bruno, $bruno], [$par('adhesion.paiement', $paiement, 'cree_par'), $par('adhesion.paiement', $paiement, 'modifie_par')]);
+
+        // Réservé à l'administration, et lisible : noms, rôles et dates.
+        $this->lire('/api/personnes/'.$membre.'/tracabilite', $jAlice);
+        self::assertResponseStatusCodeSame(403);
+        $t = $this->lire('/api/personnes/'.$membre.'/tracabilite', $admin);
+        self::assertSame(['Alice Martin', 'Alice Martin'], [$t['fiche']['creePar']['nom'], $t['fiche']['modifiePar']['nom']]);
+        self::assertSame(['Alice Martin', 'Bruno Durand'], [$t['adhesions'][0]['creePar']['nom'], $t['adhesions'][0]['modifiePar']['nom']]);
+        self::assertSame('JaXaJ MC Béarn', $t['adhesions'][0]['association']);
+        self::assertSame('Bruno Durand', $t['paiements'][0]['creePar']['nom']);
+        // Sans auteur connu : null, jamais une erreur.
+        self::assertNull($this->lire('/api/personnes/'.$alice.'/tracabilite', $admin)['fiche']['creePar']);
+
+        // Sans utilisateur (ligne de commande, reprise) : pas d'auteur, et une modification garde le dernier auteur connu.
+        $base->executeStatement("select set_config('app.utilisateur', '', false)");
+        $base->executeStatement("update annuaire.personne set commentaire = 'maintenance' where id = :i", ['i' => $membre]);
+        self::assertSame($alice, $par('annuaire.personne', $membre, 'modifie_par'));
+
+        // Fusion : les auteurs que l'absorbée a été suivent la fiche gardée, plutôt que de disparaître.
+        $doublon = $this->envoyer('POST', '/api/personnes', ['nom' => 'Martin', 'prenom' => 'Alice'], $admin)['id'];
+        $this->envoyer('POST', '/api/personnes/'.$doublon.'/fusion', ['absorber' => $alice], $admin);
+        self::assertResponseIsSuccessful();
+        self::assertSame($doublon, $par('annuaire.personne', $membre, 'cree_par'));
+        self::assertSame($doublon, $par('adhesion.adhesion', $adhesion, 'cree_par'));
+        self::assertSame('Alice Martin', $nom($doublon));
     }
 
     /** Lien « membre de » : des fiches de personnes rattachées à un groupe ou à une structure, avec dates et rôle. */

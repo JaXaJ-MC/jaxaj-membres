@@ -183,6 +183,14 @@ final class Doublons
             if ($b->fetchOne("select to_regclass('reprise.free_membre') is not null")) {
                 $b->executeStatement('update reprise.free_membre set entite_id = :g where entite_id = :a', $params);
             }
+            // Les auteurs (créé par, modifié par) que l'absorbée a été suivent la fiche gardée ; sans utilisateur courant, pour
+            // que ces rattachements ne passent pas pour des modifications.
+            $b->executeStatement("select set_config('app.utilisateur', '', true)");
+            foreach (['annuaire.personne', 'adhesion.adhesion', 'adhesion.paiement'] as $table) {
+                foreach (['cree_par', 'modifie_par'] as $colonne) {
+                    $b->executeStatement("update $table set $colonne = :g where $colonne = :a", $params);
+                }
+            }
             try {
                 $b->executeStatement('delete from annuaire.entite where id = :a', $params);
             } catch (DriverException $e) {
