@@ -22,6 +22,10 @@ use Symfony\Bundle\SecurityBundle\Security;
  *
  * Les droits se cumulent : accueil + gestion du Béarn voit tout le monde, avec le détail des
  * personnes du Béarn et des fiches du jour.
+ *
+ * Les fiches de clubs, d'associations et d'artistes (types « structure » et « artiste ») ne sont pas des personnes
+ * physiques : toute personne qui a une capacité les voit et les modifie, avec leur détail, sans adhésion à rattacher.
+ * Sans cela une fiche créée sans adhésion disparaîtrait aussitôt de la vue de celui qui vient de la créer.
  */
 final class Visibilite
 {
@@ -67,9 +71,21 @@ final class Visibilite
         return $this->toutDetail() ? [] : ($this->utilisateur()?->equipe() ?? []);
     }
 
+    /** A-t-il une capacité (gestion, inscription, historique, trésorerie) ? Voit alors les fiches de clubs, d'associations, d'artistes. */
+    private function aUneCapacite(): bool
+    {
+        return null !== $this->utilisateur()?->equipe();
+    }
+
+    private function estCollectif(string $id): bool
+    {
+        return (bool) $this->base->fetchOne("select 1 from annuaire.personne where id = :id and type in ('structure', 'artiste')", ['id' => $id]);
+    }
+
     public function voitPersonne(string $id): bool
     {
-        return $this->toutLeMonde() || $this->dansAssociations($id, $this->perimetre() ?? []);
+        return $this->toutLeMonde() || $this->dansAssociations($id, $this->perimetre() ?? [])
+            || ($this->aUneCapacite() && $this->estCollectif($id));
     }
 
     public function voitDetail(string $id): bool
@@ -77,7 +93,7 @@ final class Visibilite
         if ($this->toutDetail()) {
             return true;
         }
-        if ($this->dansAssociations($id, $this->associationsDetail())) {
+        if ($this->dansAssociations($id, $this->associationsDetail()) || ($this->aUneCapacite() && $this->estCollectif($id))) {
             return true;
         }
 
@@ -128,7 +144,8 @@ final class Visibilite
         }
 
         return ["($colonne in (select membre_id from adhesion.adhesion where association_id = any (cast(:perimetre as uuid[])))
-                 or $colonne in (select personne_id from annuaire.representation where organisation_id = any (cast(:perimetre as uuid[]))))",
+                 or $colonne in (select personne_id from annuaire.representation where organisation_id = any (cast(:perimetre as uuid[])))"
+                .($this->aUneCapacite() ? " or $colonne in (select id from annuaire.personne where type in ('structure', 'artiste'))" : '').')',
             ['perimetre' => '{'.implode(',', $p).'}']];
     }
 }

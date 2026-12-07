@@ -41,7 +41,8 @@ final class FiltreVisibilite implements QueryCollectionExtensionInterface
              or %1$s in (select identity(vr.personne) from %3$s vr where vr.organisation in (:%4$s))',
             $personne, Adhesion::class, Representation::class, $p);
         match ($resourceClass) {
-            Personne::class => $qb->andWhere($visible("$o.id")),
+            // Les fiches de clubs, d'associations et d'artistes sont visibles de qui a une capacité (voir Visibilite).
+            Personne::class => $qb->andWhere($visible("$o.id")." or $o.type in ('structure', 'artiste')"),
             Adhesion::class => $qb->andWhere($visible("identity($o.membre)")),
             Cotisation::class => $qb->join("$o.adhesion", $j = $noms->generateJoinAlias('adhesion'))->andWhere($visible("identity($j.membre)")),
             Representation::class => $qb->andWhere($visible("identity($o.personne)")),

@@ -87,6 +87,10 @@ L'alliance **Clubs Jokers** est livrée avec JaXaJ MC et ses deux chapitres. Cha
 
 `GET /api/groupes` donne les groupes avec leurs membres et leurs dates ; l'écriture est réservée à l'administration. La liste des personnes donne, pour chaque fiche, les groupes dont elle est membre **aujourd'hui** (`groupes`), ce qui alimente la pastille « Groupe ». La page « Groupes » de l'interface permet de créer un groupe, d'y ajouter plusieurs membres d'un coup, de corriger leurs dates et de les retirer. La fusion de doublons déplace les appartenances.
 
+## Fiches de clubs, d'associations et d'artistes
+
+Les fiches de type « structure » ou « artiste » ne sont pas des personnes physiques : `Security/Visibilite` les rend visibles et modifiables, avec leur détail, par toute personne qui a une capacité, sans qu'une adhésion les rattache à une association (`Extension/FiltreVisibilite` fait de même pour les listes). L'écran de création n'impose l'adhésion à une association qu'aux fiches de personnes. La modification de ces fiches est tracée (voir ci-dessous) : on sait qui a changé quoi.
+
 ## Traçabilité : qui a créé et modifié
 
 Les fiches de personnes, les adhésions et les paiements portent `cree_par` et `modifie_par` : la personne du compte connecté qui les a créés et modifiés pour la dernière fois (avec `cree_le` et `modifie_le`). L'API pose à chaque requête le réglage de session `app.utilisateur` (la personne du jeton, `EventListener/AuteurDeLaRequete`) et des déclencheurs de la base (`annuaire.maj_auteur`) le lisent : tout ce qui écrit est tracé, par l'ORM comme par une requête directe, sans que chaque contrôleur y pense. Sans utilisateur (ligne de commande, reprise de données) ou avec un jeton dont la personne n'a pas de fiche, l'auteur reste vide ; une modification sans utilisateur garde le dernier auteur connu. Les lignes saisies avant cette mise en place n'ont pas d'auteur. La fusion de doublons fait passer les auteurs que l'absorbée a été à la fiche gardée. `GET /api/personnes/{id}/tracabilite` (administration seulement) donne, pour la fiche, ses adhésions et ses paiements, qui a créé et modifié, et quand ; l'écran l'affiche sous « Traçabilité ».

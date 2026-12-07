@@ -948,6 +948,47 @@ class ApiMembresTest extends WebTestCase
         self::assertNull($couleurs($club)['couleurLiseret']);   // pas de couleur, pas de liseré
     }
 
+    /** Une fiche de club, d'association ou d'artiste se crée sans adhésion et reste visible de qui a une capacité. */
+    public function testFichesCollectivesSansAdhesion(): void
+    {
+        $admin = $this->jeton(['membres:admin']);
+        $bearn = $this->association('JaXaJ MC Béarn');
+        $euskadi = $this->association('JaXaJ MC Euskadi');
+        $gestion = $this->jeton(['membres:inscription:'.$bearn]);
+        $autre = $this->jeton(['membres:inscription:'.$euskadi]);
+        $noms = fn (array $jeton) => array_column($this->lire('/api/personnes?itemsPerPage=100', $jeton), 'nom');
+
+        // Le bureau du Béarn crée un club, un groupe et une personne, sans aucune adhésion.
+        $club = $this->envoyer('POST', '/api/personnes', ['nom' => 'MC des Gaves', 'type' => 'structure', 'sousType' => 'club_moto'], $gestion)['id'];
+        self::assertResponseStatusCodeSame(201);
+        $groupe = $this->envoyer('POST', '/api/personnes', ['nom' => 'Les Rugissants', 'type' => 'artiste'], $gestion)['id'];
+        $dupont = $this->envoyer('POST', '/api/personnes', ['nom' => 'Dupont', 'prenom' => 'Jean'], $gestion)['id'];
+
+        // Le club et le groupe se lisent et se modifient ; la personne sans adhésion disparaît de sa vue, comme avant.
+        $this->lire('/api/personnes/'.$club, $gestion);
+        self::assertResponseIsSuccessful();
+        $this->envoyer('PATCH', '/api/personnes/'.$club, ['commentaire' => 'complété'], $gestion);
+        self::assertResponseIsSuccessful();
+        $this->lire('/api/personnes/'.$dupont, $gestion);
+        self::assertResponseStatusCodeSame(403);
+        self::assertContains('MC des Gaves', $noms($gestion));
+        self::assertContains('Les Rugissants', $noms($gestion));
+        self::assertNotContains('Dupont', $noms($gestion));
+
+        // Un autre chapitre les voit aussi, et ne voit toujours pas les personnes qui ne sont pas les siennes.
+        self::assertContains('MC des Gaves', $noms($autre));
+        $this->lire('/api/personnes/'.$groupe, $autre);
+        self::assertResponseIsSuccessful();
+        self::assertNotContains('Dupont', $noms($autre));
+        $this->lire('/api/personnes/'.$dupont, $autre);
+        self::assertResponseStatusCodeSame(403);
+
+        // Sans aucune capacité (un compte qui n'a que d'autres droits) : rien.
+        $rien = $this->jeton(['evenements:admin']);
+        $this->lire('/api/personnes/'.$club, $rien);
+        self::assertResponseStatusCodeSame(403);
+    }
+
     /** Traçabilité : qui a créé et modifié les fiches, les adhésions et les paiements. */
     public function testTracabilite(): void
     {
@@ -1050,17 +1091,19 @@ class ApiMembresTest extends WebTestCase
         $apres = array_values(array_filter($this->lire('/api/personnes/'.$chanteur.'/appartenances', $admin)['membreDe'], fn ($l) => $l['id'] === $lien['id']))[0];
         self::assertSame(['chant et guitare', '2019-05-01', '2022-12-31'], [$apres['role'], $apres['debut'], $apres['fin']]);
 
-        // Un bureau du Béarn voit le détail du chanteur (adhérent) donc ses liens, mais pas la fiche du groupe
-        // (personne n'y a adhéré) : il ne peut ni la lire, ni y rattacher quelqu'un.
+        // Un bureau du Béarn voit le détail du chanteur (adhérent) donc ses liens ; les groupes et structures sont visibles de
+        // toute capacité, mais la liste des membres d'un groupe ne nomme que les personnes qu'il voit : le batteur n'y est pas.
         $adherer($chanteur, $bearn);
         $gestion = $this->jeton(['membres:gestion:'.$bearn]);
         self::assertCount(2, $this->lire('/api/personnes/'.$chanteur.'/appartenances', $gestion)['membreDe']);
-        $this->lire('/api/personnes/'.$groupe.'/appartenances', $gestion);
-        self::assertResponseStatusCodeSame(403);
+        self::assertSame([$chanteur], array_column($this->lire('/api/personnes/'.$groupe.'/appartenances', $gestion)['membres'], 'personne'));
         $this->lire('/api/personnes/'.$batteur.'/appartenances', $gestion);
         self::assertResponseStatusCodeSame(403);
+        $this->envoyer('POST', '/api/liens-membre', ['personne' => $batteur, 'collectif' => $autreGroupe], $gestion);
+        self::assertResponseStatusCodeSame(403);   // il ne voit pas le détail du batteur
         $this->envoyer('POST', '/api/liens-membre', ['personne' => $chanteur, 'collectif' => $autreGroupe], $gestion);
-        self::assertResponseStatusCodeSame(403);
+        self::assertResponseStatusCodeSame(201);   // en revanche il rattache son adhérent à n'importe quel groupe
+        $this->client->request('DELETE', '/api/liens-membre/'.json_decode($this->client->getResponse()->getContent(), true)['id'], server: $gestion);
 
         // Fusion de deux fiches de personnes : les liens suivent la fiche gardée, sans doublon.
         $doublon = $personne('Chanteur');
