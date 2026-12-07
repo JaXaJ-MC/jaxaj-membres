@@ -50,7 +50,7 @@ La liste (`GET /api/liste?mois=AAAA-MM`, service `EtatDuMois`) donne, pour chaqu
 
 États possibles : `aucune_adhesion`, `sans_tarif`, `a_payer`, `partiel`, `paye`, `gratuit`. Est « gratuit » : une cotisation gratuite ce mois-là, ou un tarif à 0 € même sans cotisation créée.
 
-« Payé ce mois-ci » (`POST /api/personnes/{id}/paiement-mois`) crée si besoin la cotisation du mois au tarif en vigueur sur l'adhésion principale, puis enregistre le paiement du reste dû. Refusé si elle est déjà réglée.
+« Payé ce mois-ci » (`POST /api/personnes/{id}/paiement-mois`) règle la cotisation du mois : celle de l'adhésion principale, sinon une cotisation payante d'une autre adhésion du même volet qui couvre le mois ; elle ne la crée au tarif en vigueur, sur l'adhésion principale, que si aucune ne le couvre. Puis il enregistre le paiement du reste dû. Refusé si elle est déjà réglée.
 
 ## Fiches : type, statut, complétude
 
