@@ -91,6 +91,8 @@ L'alliance **Clubs Jokers** est livrée avec JaXaJ MC et ses deux chapitres. Cha
 
 Quand une personne change de niveau en cours de mois (Observateur jusqu'au 20, Full patch depuis le 21), les deux adhésions couvrent ce mois, mais il ne se cotise **qu'une fois**, au titre de la première : c'est la règle du calcul (une période déjà couverte par une cotisation payante d'une autre adhésion du même volet est conservée). « Payé ce mois-ci » et la liste du mois suivent la même règle : la cotisation d'un mois est celle de l'adhésion du mois, sinon une cotisation payante d'une autre adhésion du même volet ; on ne la crée au tarif que si aucune ne le couvre. Avant cette règle, « Payé ce mois-ci » créait un second mois de novembre sous le Full patch, en doublon de celui de l'Observateur.
 
+`POST /api/personnes/{id}/cotisations/calcul` accepte `conserver: true` : le calcul garde comme réglé ce qui l'était déjà par l'historique reconstitué (il prend comme horizon la fin de la dernière période ainsi réglée), au lieu de tout remettre à payer. L'écran l'utilise pour recalculer automatiquement les cotisations de la personne après **Changer de niveau** et **Clore**.
+
 La complétude signale « cotisations (à calculer) » quand une adhésion à cotisation périodique, sans exemption, est **en cours** et qu'un tarif s'applique, mais qu'aucune cotisation ne couvre le **mois en cours** (celle de l'adhésion, ou une cotisation payante d'une autre adhésion du même volet). Elle s'éteint après « Calculer les cotisations ».
 
 ## Clubs et associations invités

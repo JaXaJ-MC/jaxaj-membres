@@ -1003,6 +1003,37 @@ class ApiMembresTest extends WebTestCase
             where a.membre_id = :m and c.periode @> cast(:d as date) and not c.gratuite', ['m' => $autre, 'd' => $precedent->format('Y-m-d')]));
     }
 
+    /** Recalcul après un changement de niveau : « conserver » garde comme réglé ce qui l'était (historique reconstitué). */
+    public function testRecalculApresChangementDeNiveau(): void
+    {
+        $admin = $this->jeton(['membres:admin']);
+        $bearn = $this->association('JaXaJ MC Béarn');
+        $base = static::getContainer()->get(Connection::class);
+        $ce = new \DateTimeImmutable('first day of this month');
+        $personne = $this->envoyer('POST', '/api/personnes', ['nom' => 'Recalcul', 'prenom' => 'Auto'], $admin)['id'];
+        $adhesion = $this->envoyer('POST', '/api/adhesions', ['membre' => '/api/personnes/'.$personne, 'association' => '/api/organisations/'.$bearn,
+            'categorie' => '/api/categories/observateur', 'debut' => $ce->modify('-4 months')->format('Y-m-d')], $admin)['id'];
+        $reglees = fn () => (int) $base->fetchOne('select count(*) from adhesion.cotisation_etat where membre_id = :m and a_jour and not gratuite', ['m' => $personne]);
+        $total = fn () => (int) $base->fetchOne('select count(*) from adhesion.cotisation where adhesion_id in (select id from adhesion.adhesion where membre_id = :m)', ['m' => $personne]);
+
+        // Premier calcul : l'historique jusqu'à la fin du mois dernier est considéré comme réglé.
+        $finPrecedent = $ce->modify('-1 day')->format('Y-m-d');
+        $this->envoyer('POST', '/api/personnes/'.$personne.'/cotisations/calcul', ['regleesJusquau' => $finPrecedent], $admin);
+        $avant = $reglees();
+        self::assertGreaterThanOrEqual(4, $avant);
+
+        // Changement de niveau le 1er du mois en cours, puis recalcul « conserver » : le réglé reste réglé, le mois en cours apparaît.
+        $this->envoyer('POST', '/api/adhesions/'.$adhesion.'/changement', ['categorie' => 'full_patch', 'date' => $ce->format('Y-m-d')], $admin);
+        self::assertResponseStatusCodeSame(201);
+        $this->envoyer('POST', '/api/personnes/'.$personne.'/cotisations/calcul', ['conserver' => true], $admin);
+        self::assertResponseIsSuccessful();
+        self::assertSame($avant, $reglees());
+        self::assertSame($avant + 1, $total());   // le mois en cours, dû
+        // Sans « conserver », le recalcul remet tout à payer : c'est pourquoi l'automatique le demande.
+        $this->envoyer('POST', '/api/personnes/'.$personne.'/cotisations/calcul', [], $admin);
+        self::assertSame(0, $reglees());
+    }
+
     /** Un club ou une association venu(e) : trace de sa venue sans cotisation ; l'accueil peut l'enregistrer. */
     public function testClubInvite(): void
     {

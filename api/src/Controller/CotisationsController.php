@@ -64,6 +64,14 @@ final class CotisationsController extends AbstractController
         if (!Uuid::isValid($id) || !$base->fetchOne('select 1 from annuaire.personne where id = :id', ['id' => $id])) {
             return $this->json(['detail' => 'Personne inconnue.'], 404);
         }
+        // « conserver » : on recalcule sans défaire ce qui avait été considéré comme réglé (historique reconstitué) ; l'horizon est
+        // la fin de la dernière période ainsi réglée. Sert au recalcul automatique après un changement de niveau ou une clôture.
+        if (!$jusquau && !empty($donnees['conserver'])) {
+            $horizon = $base->fetchOne('select max(upper(c.periode) - 1) from adhesion.cotisation c join adhesion.adhesion a on a.id = c.adhesion_id
+                join adhesion.reglement r on r.cotisation_id = c.id join adhesion.paiement p on p.id = r.paiement_id
+                where a.membre_id = :m and c.calculee and p.reference = :h', ['m' => $id, 'h' => CalculCotisations::HISTORIQUE]);
+            $jusquau = $horizon ? \DateTimeImmutable::createFromFormat('!Y-m-d', substr((string) $horizon, 0, 10)) ?: null : null;
+        }
 
         return $this->json($calcul->calculer($id, $jusquau, (bool) ($donnees['simuler'] ?? false), $associations));
     }
