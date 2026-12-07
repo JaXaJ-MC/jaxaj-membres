@@ -44,8 +44,18 @@ final class PaiementMoisController extends AbstractController
         $em->wrapInTransaction(function () use ($em, $adhesion, $mois, $moyen, $id) {
             $base = $em->getConnection();
             $debut = $mois->format('Y-m-01');
-            $cotisation = $base->fetchOne('select id from adhesion.cotisation where adhesion_id = :a and periode @> cast(:d as date)',
-                ['a' => (string) $adhesion->getId(), 'd' => $debut]);
+            // La cotisation du mois : celle de l'adhésion du mois, sinon une cotisation payante d'une autre adhésion du même volet
+            // (un changement de niveau en cours de mois ne fait cotiser qu'une fois ce mois-là). Sinon on la crée au tarif.
+            $cotisation = $base->fetchOne(
+                'select x.id from adhesion.cotisation_etat x join adhesion.categorie k on k.code = x.categorie
+                 where x.membre_id = :m and k.volet = :v and x.periode @> cast(:d as date) and (x.adhesion_id = :a or not x.gratuite)
+                 order by (x.adhesion_id = :a) desc, x.gratuite asc limit 1',
+                ['m' => $id, 'v' => $adhesion->getCategorie()->getVolet(), 'a' => (string) $adhesion->getId(), 'd' => $debut]);
+            if ($cotisation) {
+                // Elle peut dépendre d'une autre adhésion (donc d'une autre association) : c'est elle qui encaisse.
+                $adhesion = $em->find(Adhesion::class, Uuid::fromString($base->fetchOne('select adhesion_id from adhesion.cotisation where id = :c', ['c' => $cotisation])));
+                $this->denyAccessUnlessGranted(DroitsMembres::ENCAISSER, $adhesion);
+            }
             if (!$cotisation) {
                 $c = new Cotisation();
                 $c->setAdhesion($adhesion);

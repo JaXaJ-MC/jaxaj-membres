@@ -44,7 +44,13 @@ final class Completude
                     where a.membre_id = p.id and k.cotisation = 'periodique' and a.exemption is null) as periodique,
             exists (select 1 from adhesion.adhesion a join adhesion.categorie k on k.code = a.categorie
                     where a.membre_id = p.id and k.cotisation = 'periodique' and a.exemption is null
-                      and not exists (select 1 from adhesion.cotisation c where c.adhesion_id = a.id)) as sans_cotisation
+                      and a.periode @> current_date
+                      and (exists (select 1 from adhesion.tarif_applicable(a.categorie, 'mensuelle', cast(date_trunc('month', current_date) as date), a.association_id, p.type))
+                           or exists (select 1 from adhesion.tarif_applicable(a.categorie, 'annuelle', cast(date_trunc('month', current_date) as date), a.association_id, p.type)))
+                      and not exists (select 1 from adhesion.cotisation_etat x join adhesion.categorie xk on xk.code = x.categorie
+                                      where x.membre_id = p.id and xk.volet = k.volet
+                                        and x.periode @> cast(date_trunc('month', current_date) as date)
+                                        and (x.adhesion_id = a.id or not x.gratuite))) as sans_cotisation
           ) y) x
         ) completude on true
         SQL;

@@ -948,6 +948,61 @@ class ApiMembresTest extends WebTestCase
         self::assertNull($couleurs($club)['couleurLiseret']);   // pas de couleur, pas de liseré
     }
 
+    /**
+     * Changement de niveau en cours de mois (Observateur jusqu'au 20, Full patch depuis le 21) : le mois de passage ne se cotise
+     * qu'une fois, que ce soit par le calcul ou par « Payé ce mois-ci » ; la cotisation du mois en cours manque tant qu'elle n'est
+     * pas calculée, et la complétude le dit.
+     */
+    public function testMoisDePassageNeCotisePasDeuxFois(): void
+    {
+        $admin = $this->jeton(['membres:admin']);
+        $bearn = $this->association('JaXaJ MC Béarn');
+        $base = static::getContainer()->get(Connection::class);
+        $ce = new \DateTimeImmutable('first day of this month');
+        $precedent = $ce->modify('-1 month');
+        $personne = $this->envoyer('POST', '/api/personnes', ['nom' => 'Passage', 'prenom' => 'Niveau'], $admin)['id'];
+        $adhesion = fn (string $categorie, string $debut, ?string $fin) => $this->envoyer('POST', '/api/adhesions', ['membre' => '/api/personnes/'.$personne,
+            'association' => '/api/organisations/'.$bearn, 'categorie' => '/api/categories/'.$categorie, 'debut' => $debut] + ($fin ? ['fin' => $fin] : []), $admin);
+        $adhesion('observateur', $ce->modify('-3 months')->format('Y-m-d'), $precedent->modify('+19 days')->format('Y-m-d'));
+        $adhesion('full_patch', $precedent->modify('+20 days')->format('Y-m-d'), null);
+        $manquants = fn () => $this->lire('/api/personnes/'.$personne.'/completude', $admin)['manquants'];
+        $moisPrecedent = fn () => (int) $base->fetchOne('select count(*) from adhesion.cotisation c join adhesion.adhesion a on a.id = c.adhesion_id
+            where a.membre_id = :m and c.periode @> cast(:d as date) and not c.gratuite', ['m' => $personne, 'd' => $precedent->format('Y-m-d')]);
+
+        // Rien n'est calculé : la cotisation du mois manque, et la complétude le dit.
+        self::assertContains('cotisations', $manquants());
+        // Calcul : un seul mois de passage (au titre de l'Observateur), plus le mois en cours au titre du Full patch ; la complétude s'éteint.
+        $this->envoyer('POST', '/api/personnes/'.$personne.'/cotisations/calcul', [], $admin);
+        self::assertResponseIsSuccessful();
+        self::assertSame(1, $moisPrecedent());
+        self::assertNotContains('cotisations', $manquants());
+
+        // « Payé ce mois-ci » pour le mois de passage : c'est la cotisation existante qui est réglée, rien n'est dupliqué.
+        $ligne = $this->envoyer('POST', '/api/personnes/'.$personne.'/paiement-mois', ['mois' => $precedent->format('Y-m'), 'moyen' => 'especes'], $admin);
+        self::assertResponseStatusCodeSame(201);
+        self::assertSame('paye', $ligne['mois']['statut']);
+        self::assertSame(1, $moisPrecedent());
+        $this->envoyer('POST', '/api/personnes/'.$personne.'/paiement-mois', ['mois' => $precedent->format('Y-m'), 'moyen' => 'especes'], $admin);
+        self::assertResponseStatusCodeSame(422);   // déjà réglée, pas de second paiement
+        self::assertSame(1, (int) $base->fetchOne('select count(*) from adhesion.paiement where payeur_id = :m and moyen = \'especes\'', ['m' => $personne]));
+
+        // Le mois est vu comme payé dans la liste, pas à payer sous l'autre adhésion.
+        $liste = $this->lire('/api/liste?mois='.$precedent->format('Y-m'), $admin);
+        $ligne = array_values(array_filter($liste['personnes'], fn ($p) => $p['id'] === $personne))[0];
+        self::assertSame('paye', $ligne['mois']['statut']);
+
+        // Même chose quand « Payé ce mois-ci » vient avant le calcul : une seule cotisation pour le mois de passage.
+        $autre = $this->envoyer('POST', '/api/personnes', ['nom' => 'Passage', 'prenom' => 'Avant'], $admin)['id'];
+        $this->envoyer('POST', '/api/adhesions', ['membre' => '/api/personnes/'.$autre, 'association' => '/api/organisations/'.$bearn,
+            'categorie' => '/api/categories/observateur', 'debut' => $ce->modify('-3 months')->format('Y-m-d'), 'fin' => $precedent->modify('+19 days')->format('Y-m-d')], $admin);
+        $this->envoyer('POST', '/api/adhesions', ['membre' => '/api/personnes/'.$autre, 'association' => '/api/organisations/'.$bearn,
+            'categorie' => '/api/categories/full_patch', 'debut' => $precedent->modify('+20 days')->format('Y-m-d')], $admin);
+        $this->envoyer('POST', '/api/personnes/'.$autre.'/cotisations/calcul', [], $admin);
+        $this->envoyer('POST', '/api/personnes/'.$autre.'/paiement-mois', ['mois' => $precedent->format('Y-m'), 'moyen' => 'especes'], $admin);
+        self::assertSame(1, (int) $base->fetchOne('select count(*) from adhesion.cotisation c join adhesion.adhesion a on a.id = c.adhesion_id
+            where a.membre_id = :m and c.periode @> cast(:d as date) and not c.gratuite', ['m' => $autre, 'd' => $precedent->format('Y-m-d')]));
+    }
+
     /** Un club ou une association venu(e) : trace de sa venue sans cotisation ; l'accueil peut l'enregistrer. */
     public function testClubInvite(): void
     {

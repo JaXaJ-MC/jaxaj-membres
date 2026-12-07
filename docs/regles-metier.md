@@ -87,6 +87,12 @@ L'alliance **Clubs Jokers** est livrée avec JaXaJ MC et ses deux chapitres. Cha
 
 `GET /api/groupes` donne les groupes avec leurs membres et leurs dates ; l'écriture est réservée à l'administration. La liste des personnes donne, pour chaque fiche, les groupes dont elle est membre **aujourd'hui** (`groupes`), ce qui alimente la pastille « Groupe ». La page « Groupes » de l'interface permet de créer un groupe, d'y ajouter plusieurs membres d'un coup, de corriger leurs dates et de les retirer. La fusion de doublons déplace les appartenances.
 
+## Le mois de passage d'un niveau à l'autre
+
+Quand une personne change de niveau en cours de mois (Observateur jusqu'au 20, Full patch depuis le 21), les deux adhésions couvrent ce mois, mais il ne se cotise **qu'une fois**, au titre de la première : c'est la règle du calcul (une période déjà couverte par une cotisation payante d'une autre adhésion du même volet est conservée). « Payé ce mois-ci » et la liste du mois suivent la même règle : la cotisation d'un mois est celle de l'adhésion du mois, sinon une cotisation payante d'une autre adhésion du même volet ; on ne la crée au tarif que si aucune ne le couvre. Avant cette règle, « Payé ce mois-ci » créait un second mois de novembre sous le Full patch, en doublon de celui de l'Observateur.
+
+La complétude signale « cotisations (à calculer) » quand une adhésion à cotisation périodique, sans exemption, est **en cours** et qu'un tarif s'applique, mais qu'aucune cotisation ne couvre le **mois en cours** (celle de l'adhésion, ou une cotisation payante d'une autre adhésion du même volet). Elle s'éteint après « Calculer les cotisations ».
+
 ## Clubs et associations invités
 
 Un club ou une association qui vient à un événement ne paie rien et n'est pas une personne assurée : on garde la **trace de sa venue** par une adhésion dans la catégorie « Club ou association invité(e) », qui n'a **pas de cotisation** (`invite` pour un chapitre ou la mère, `invite_evenement` pour Productions : une catégorie par volet). Elle se rattache à l'association qui **reçoit**, choisie à la saisie, quel que soit le chapitre dont dépend l'invité (une association du Béarn qui vient chez Euskadi est rattachée à Euskadi). L'accueil peut l'enregistrer, comme le public. « Association de chapitre » (`association`) ne change pas : ce sont les associations membres de la mère, c'est-à-dire les chapitres. La couverture d'assurance des personnes qui entrent reste portée par l'adhésion ponctuelle « public » de chacune.

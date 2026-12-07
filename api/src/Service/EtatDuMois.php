@@ -34,7 +34,7 @@ final class EtatDuMois
         $sql = <<<'SQL'
             with m as (select cast(:debut as date) as d, cast(:fin as date) as f),
             adh as (
-              select distinct on (a.membre_id) a.membre_id, a.id, a.association_id, a.categorie
+              select distinct on (a.membre_id) a.membre_id, a.id, a.association_id, a.categorie, k.volet
               from adhesion.adhesion a
               join adhesion.categorie k on k.code = a.categorie
               cross join m
@@ -52,8 +52,16 @@ final class EtatDuMois
                    completude.manquants, completude.total
             from annuaire.personne p
             left join adh on adh.membre_id = p.id
-            left join adhesion.cotisation_etat ce
-              on ce.adhesion_id = adh.id and ce.periode @> (select d from m)
+            -- La cotisation du mois : celle de l'adhésion du mois, sinon une cotisation payante d'une autre adhésion du même volet
+            -- (un changement de niveau en cours de mois ne fait cotiser qu'une fois ce mois-là).
+            left join lateral (
+              select x.montant, x.regle, x.gratuite, x.a_jour
+              from adhesion.cotisation_etat x join adhesion.categorie xk on xk.code = x.categorie
+              where x.membre_id = p.id and xk.volet = adh.volet and x.periode @> (select d from m)
+                and (x.adhesion_id = adh.id or not x.gratuite)
+              order by (x.adhesion_id = adh.id) desc, x.gratuite asc, x.a_jour desc
+              limit 1
+            ) ce on adh.id is not null
             left join lateral (
               select montant from adhesion.tarif_applicable(adh.categorie, 'mensuelle', (select d from m), adh.association_id, p.type)
             ) t on adh.id is not null
