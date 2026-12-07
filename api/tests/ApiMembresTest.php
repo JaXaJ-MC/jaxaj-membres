@@ -950,8 +950,8 @@ class ApiMembresTest extends WebTestCase
 
     /**
      * Changement de niveau en cours de mois (Observateur jusqu'au 20, Full patch depuis le 21) : le mois de passage ne se cotise
-     * qu'une fois, que ce soit par le calcul ou par « Payé ce mois-ci » ; la cotisation du mois en cours manque tant qu'elle n'est
-     * pas calculée, et la complétude le dit.
+     * qu'une fois, que ce soit par le calcul ou par « Payé ce mois-ci » ; la cotisation du mois **précédent** manque tant que
+     * rien n'est calculé, et la complétude le dit.
      */
     public function testMoisDePassageNeCotisePasDeuxFois(): void
     {
@@ -976,6 +976,12 @@ class ApiMembresTest extends WebTestCase
         self::assertResponseIsSuccessful();
         self::assertSame(1, $moisPrecedent());
         self::assertNotContains('cotisations', $manquants());
+        // Le mois en cours n'est pas exigé : sa cotisation n'existe qu'une fois payée ou calculée, sinon tout le monde serait
+        // « incomplet » dès le 1er du mois.
+        $base->executeStatement('delete from adhesion.cotisation c using adhesion.adhesion a where a.id = c.adhesion_id and a.membre_id = :m
+            and c.periode @> cast(:d as date)', ['m' => $personne, 'd' => $ce->format('Y-m-d')]);
+        self::assertNotContains('cotisations', $manquants());
+        $this->envoyer('POST', '/api/personnes/'.$personne.'/cotisations/calcul', [], $admin);   // on remet le mois en cours
 
         // « Payé ce mois-ci » pour le mois de passage : c'est la cotisation existante qui est réglée, rien n'est dupliqué.
         $ligne = $this->envoyer('POST', '/api/personnes/'.$personne.'/paiement-mois', ['mois' => $precedent->format('Y-m'), 'moyen' => 'especes'], $admin);
