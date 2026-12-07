@@ -87,6 +87,10 @@ L'alliance **Clubs Jokers** est livrée avec JaXaJ MC et ses deux chapitres. Cha
 
 `GET /api/groupes` donne les groupes avec leurs membres et leurs dates ; l'écriture est réservée à l'administration. La liste des personnes donne, pour chaque fiche, les groupes dont elle est membre **aujourd'hui** (`groupes`), ce qui alimente la pastille « Groupe ». La page « Groupes » de l'interface permet de créer un groupe, d'y ajouter plusieurs membres d'un coup, de corriger leurs dates et de les retirer. La fusion de doublons déplace les appartenances.
 
+## Clubs et associations invités
+
+Un club ou une association qui vient à un événement ne paie rien et n'est pas une personne assurée : on garde la **trace de sa venue** par une adhésion dans la catégorie « Club ou association invité(e) », qui n'a **pas de cotisation** (`invite` pour un chapitre ou la mère, `invite_evenement` pour Productions : une catégorie par volet). Elle se rattache à l'association qui **reçoit**, choisie à la saisie, quel que soit le chapitre dont dépend l'invité (une association du Béarn qui vient chez Euskadi est rattachée à Euskadi). L'accueil peut l'enregistrer, comme le public. « Association de chapitre » (`association`) ne change pas : ce sont les associations membres de la mère, c'est-à-dire les chapitres. La couverture d'assurance des personnes qui entrent reste portée par l'adhésion ponctuelle « public » de chacune.
+
 ## Fiches de clubs, d'associations et d'artistes
 
 Les fiches de type « structure » ou « artiste » ne sont pas des personnes physiques : `Security/Visibilite` les rend visibles et modifiables, avec leur détail, par toute personne qui a une capacité, sans qu'une adhésion les rattache à une association (`Extension/FiltreVisibilite` fait de même pour les listes). L'écran de création n'impose l'adhésion à une association qu'aux fiches de personnes. La modification de ces fiches est tracée (voir ci-dessous) : on sait qui a changé quoi.

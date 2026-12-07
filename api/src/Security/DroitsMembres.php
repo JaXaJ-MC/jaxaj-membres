@@ -91,7 +91,7 @@ final class DroitsMembres extends Voter
         return [] === $gestion || ($organisation && in_array((string) $organisation->getId(), $gestion, true));
     }
 
-    /** Adhésion ou cotisation : la capacité dans l'association, ou l'accueil pour le public. */
+    /** Adhésion ou cotisation : la capacité dans l'association, ou l'accueil pour le public et les clubs ou associations invités. */
     private function adhesion(mixed $sujet, ?array $capacite, ?array $accueil): bool
     {
         $adhesion = $sujet instanceof Cotisation ? $sujet->getAdhesion() : $sujet;
@@ -102,6 +102,6 @@ final class DroitsMembres extends Voter
         $couvre = fn (?array $p) => null !== $p && ([] === $p || in_array($asso, $p, true));
 
         return $couvre($capacite)
-            || ($couvre($accueil) && 'public' === $adhesion->getCategorie()?->getCode());
+            || ($couvre($accueil) && in_array($adhesion->getCategorie()?->getCode(), ['public', 'invite', 'invite_evenement'], true));
     }
 }

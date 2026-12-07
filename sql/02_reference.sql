@@ -38,7 +38,10 @@ insert into adhesion.categorie (code, libelle, membre_club, ordre, volet, cotisa
   ('artiste_adherent', 'Artiste adhérent',              false, 55, 'evenementiel', 'periodique'),  -- salle de répétition
   ('adherent',         'Adhérent',                      false, 60, 'evenementiel', 'periodique'),
   ('public',           'Public (adhésion ponctuelle)',  false, 70, 'evenementiel', 'ponctuelle'),
-  ('association',      'Association de chapitre',       false, 90, 'club',         'aucune');  -- membres de la mère
+  ('association',      'Association de chapitre',       false, 90, 'club',         'aucune'),  -- membres de la mère
+  -- Clubs et associations venus : la trace de leur venue, sans cotisation (une catégorie par volet).
+  ('invite',           'Club ou association invité(e)', false, 95, 'club',         'aucune'),
+  ('invite_evenement', 'Club ou association invité(e)', false, 75, 'evenementiel', 'aucune');
 
 -- ---------------------------------------------------------------- tarifs
 

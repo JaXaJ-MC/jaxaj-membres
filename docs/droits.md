@@ -39,7 +39,7 @@ L'écriture se limite aux associations du droit : une capacité sur le Béarn ne
 | rattacher une personne à un groupe ou une structure (lien « membre de »), le corriger ou le retirer | toute capacité ou l'accueil, depuis une personne dont on voit le détail, vers un groupe ou une structure qu'on voit |
 | ajouter ou retirer un lien famille | toute capacité ou l'accueil, depuis une fiche dont on voit le détail, vers une personne qu'on voit |
 | modifier une fiche | qui en voit le détail |
-| créer une adhésion | inscription ; l'accueil, pour la catégorie « public » de son association |
+| créer une adhésion | inscription ; l'accueil, pour les catégories « public » et « club ou association invité(e) » de son association |
 | modifier une adhésion, changer de niveau, la clore, corriger ses dates et son exemption | historique |
 | attribuer ou corriger un rôle | historique |
 | calculer les cotisations | administration, ou historique (adhésions de ses associations seulement) |

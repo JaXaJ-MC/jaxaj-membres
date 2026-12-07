@@ -948,6 +948,28 @@ class ApiMembresTest extends WebTestCase
         self::assertNull($couleurs($club)['couleurLiseret']);   // pas de couleur, pas de liseré
     }
 
+    /** Un club ou une association venu(e) : trace de sa venue sans cotisation ; l'accueil peut l'enregistrer. */
+    public function testClubInvite(): void
+    {
+        $admin = $this->jeton(['membres:admin']);
+        $productions = $this->association('JaXaJ Productions');
+        $accueil = $this->jeton(['membres:accueil:'.$productions]);
+        $club = $this->envoyer('POST', '/api/personnes', ['nom' => 'MC Invité', 'type' => 'structure', 'sousType' => 'club_moto'], $admin)['id'];
+        $base = static::getContainer()->get(Connection::class);
+
+        $adhesion = fn (string $categorie, string $association) => ['membre' => '/api/personnes/'.$club, 'association' => '/api/organisations/'.$association,
+            'categorie' => '/api/categories/'.$categorie, 'debut' => '2027-03-13', 'fin' => '2027-03-13'];
+        $this->envoyer('POST', '/api/adhesions', $adhesion('invite_evenement', $productions), $accueil);
+        self::assertResponseStatusCodeSame(201);
+        $this->envoyer('POST', '/api/adhesions', $adhesion('full_patch', $productions), $accueil);
+        self::assertResponseStatusCodeSame(403);   // l'accueil n'enregistre que le public et les invités
+        // Le volet compte : la catégorie du club n'existe pas chez Productions, ni l'inverse.
+        $this->envoyer('POST', '/api/adhesions', $adhesion('invite', $productions), $admin);
+        self::assertResponseStatusCodeSame(422);
+        self::assertSame(0, (int) $base->fetchOne('select count(*) from adhesion.cotisation c join adhesion.adhesion a on a.id = c.adhesion_id where a.membre_id = :m', ['m' => $club]));
+        self::assertSame(['aucune', 'aucune'], array_column($base->fetchAllAssociative("select cotisation from adhesion.categorie where code in ('invite', 'invite_evenement')"), 'cotisation'));
+    }
+
     /** Une fiche de club, d'association ou d'artiste se crée sans adhésion et reste visible de qui a une capacité. */
     public function testFichesCollectivesSansAdhesion(): void
     {
